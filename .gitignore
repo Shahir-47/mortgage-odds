@@ -1,0 +1,24 @@
+# Raw / processed data never goes in git (too large) — it lives in HDFS
+data/
+*.zip
+*.csv
+*.parquet
+hmda_download/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+
+# Node / Next.js
+node_modules/
+.next/
+.env*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

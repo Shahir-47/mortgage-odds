@@ -1,0 +1,151 @@
+# Mortgage Odds — Progress so far
+
+*CS-GY 6513 Big Data · Shahir (ka4121), Atheer (asa8396), Kavish (kr3565) · updated 2026-12-01*
+
+**Goal:** use HMDA 2024–2025 mortgage data to (1) find what drives approval, (2) train a model that
+predicts approval, and (3) build a website that shows a user their chance of approval and which
+lenders approve people like them.
+
+**Status:** Steps 1–3 of 8 done (data download, cleaning + 1M sample, MapReduce). Next is analysis + ML.
+
+```
+ 1. Download raw data      ✅ done   ingest/download_hmda.sh
+ 2. Clean + 1M sample      ✅ done   etl/clean_sample.py
+ 3. MapReduce counts       ✅ done   mapreduce/mapper.py, mapreduce/reducer.py
+ 4. Spark SQL analysis     ⬜ next   (answers the 4 research questions + charts)
+ 5. MLlib model            ⬜        (logistic regression + random forest)
+ 6. Export to MongoDB      ⬜
+ 7. Next.js website        ⬜        (can start now with mock data)
+ 8. Report + demo          ⬜
+```
+
+---
+
+## Where everything lives
+
+| What | Where |
+|---|---|
+| Cluster | NYU Dataproc, master node `nyu-dataproc-m` (log in with NYU NetID) |
+| Data (raw + clean) | **HDFS** under `/user/kr3565_nyu_edu/hmda/` — never in GitHub (too big) |
+| Code | This folder → goes into the team GitHub repo |
+| Saved outputs for the report | `results/` |
+
+HDFS paths (folders are readable by other users — teammates can read with the full `/user/kr3565_nyu_edu/...` path,
+or copy them into their own HDFS home with `hdfs dfs -cp`):
+
+```
+hmda/raw/lar/year=2024/lar_2024.csv     12,229,298 rows  4.3 GB   loan applications (99 columns)
+hmda/raw/lar/year=2025/lar_2025.csv     13,543,606 rows  4.8 GB
+hmda/raw/ts/year=2024/ts_2024.csv            4,908 rows           lender names (join on lei)
+hmda/raw/ts/year=2025/ts_2025.csv            4,782 rows
+hmda/clean/sample_parquet/               1,000,680 rows  20 MB    cleaned sample, partitioned year/state_code
+hmda/clean/sample_tsv/                   1,000,680 rows  58 MB    6-column text copy for MapReduce
+hmda/mr/approval_counts/                                          MapReduce output
+```
+
+---
+
+## Step 1 — Download raw data ✅
+
+- Source: official FFIEC HMDA Snapshot files, `https://files.ffiec.cfpb.gov/static-data/snapshot/<year>/`
+  (`<year>_public_lar_csv.zip` and `<year>_public_ts_csv.zip`).
+- `ingest/download_hmda.sh` runs **on the cluster**: downloads each zip, unzips it straight into HDFS, prints row counts.
+- 25,772,904 application rows total — matches the "about 25.8 million" in our proposal.
+- Gotcha fixed: the 2025 lender zip contained a hidden macOS junk file (`__MACOSX/...`) — the script now skips it.
+
+## Step 2 — Clean + sample (PySpark) ✅
+
+`etl/clean_sample.py`, run with `spark-submit`.
+
+**Filters** (keep only the applicants our website is for):
+
+| Filter | 2024 rows left | 2025 rows left |
+|---|---:|---:|
+| raw | 12,229,298 | 13,543,606 |
+| approved or denied (`action_taken` 1, 2, 3) | 8,636,578 | 9,360,942 |
+| home purchase (`loan_purpose` = 1) | 4,299,553 | 4,358,716 |
+| buyer will live there (`occupancy_type` = 1) | 3,794,116 | 3,828,884 |
+| 1–4 units | 3,794,029 | 3,828,780 |
+| first mortgage (`lien_status` = 1) | 3,625,785 | 3,651,862 |
+| not business / reverse mortgage / home-equity line | **3,595,903** | **3,618,414** |
+
+**Label:** `approved = 1` if `action_taken` is 1 (originated) or 2 (approved, not accepted); `0` if 3 (denied).
+
+**Cleaning:** text → numbers (`NA`/`Exempt` become null); debt-to-income grouped into
+`<20%, 20-29%, 30-35%, 36-43%, 44-49%, 50-60%, >60%`; loan-to-value grouped into
+`<=80%, 80-90%, 90-95%, 95-100%, >100%`; `loan_to_income` computed; lender names joined in by `lei` + year.
+Note: HMDA `income` is in **thousands** of dollars (column `income_k`).
+
+**Sample (professor's ~1M cap):** stratified by year × state × outcome with seed 42 →
+**699,566 rows from 2024 (training)** + **301,114 from 2025 (testing)** = 1,000,680.
+Approval rate sample vs full data: 85.67% vs 85.64% (2024), 86.09% vs 86.11% (2025) — the sample is representative.
+
+**Columns kept only for analysis — must NOT be model inputs:** `denial_reason_1..4` (filled after the decision),
+`derived_race`, `derived_ethnicity`, `derived_sex`, `applicant_age` (protected characteristics).
+Interest rate, rate spread, loan costs, purchaser type etc. were dropped entirely (they give away the answer).
+
+## Step 3 — MapReduce ✅
+
+Hadoop streaming job: `mapper.py` emits `county|year|code` and `lender|year|lei|name` keys with
+(1 application, approved 0/1); `reducer.py` sums them and is also used as the **combiner**.
+
+- Totals check: lenders 1,000,680 applications (exact match), counties 986,593 (1.4% of rows lack a county),
+  858,561 approved. 7,951 lender-year keys, 6,298 county-year keys.
+- Biggest lenders: United Wholesale Mortgage (47,820 apps in 2024, 90.6% approved), Rocket Mortgage (85.7%),
+  CrossCountry Mortgage (97.1%).
+
+---
+
+## What we've learned so far (early findings)
+
+1. **About 86% of applications are approved, 14% denied.** A model that approves everyone is already 86% "accurate",
+   so we must report precision/recall for **denials** (as the proposal says).
+2. **Debt-to-income only hurts above 50%:** approval is ~90–92% from 20% to 49% DTI, 77% at 50–60%, and **12% above 60%**.
+3. **Surprise:** DTI *under* 20% has lower approval (78.6%) than 20–49% — likely unusual/unverifiable income.
+4. **Loan-to-value matters less:** 93% approval with 20%+ down (LTV ≤ 80%), 81% when LTV > 100%.
+5. **Manufactured-home lenders** (21st Mortgage 29%, Vanderbilt 30%, Triad 44% approval) are among the biggest
+   lenders and approve far fewer applicants — they serve a different market.
+
+---
+
+## Open decisions for the team
+
+1. **Missing DTI / LTV rows.** Rows where these are missing have only ~47–52% approval (lenders skip them when
+   denying early). Website users always type values in, so a model would learn a pattern it can never use.
+   *Proposal:* train the model on rows with DTI and LTV filled in; mention it in the report.
+2. **Manufactured homes.** Should the website/model exclude them (or ask "manufactured home? yes/no")? Otherwise those
+   lenders distort "lenders that approve people like you". The `derived_dwelling_category` column is still in raw data —
+   would need adding to the clean script.
+3. **Website inputs.** The model uses loan type (FHA/conventional/VA) and loan-to-value, so the form should also ask
+   for **loan type** and **home price / down payment**, not only county, income, debts, loan amount.
+4. **How the website gets predictions.** Simplest: store logistic-regression coefficients in MongoDB and compute the
+   score in a Next.js API route. Alternative: precompute a grid of predictions.
+5. **Lender ranking:** require a minimum number of applications (e.g. 50+) before showing a lender.
+
+## Next steps & suggested split
+
+| Who | Next task |
+|---|---|
+| Person A | Step 4 — Spark SQL queries for the 4 research questions + Plotly charts; credit-history share of denials |
+| Person B | Step 5 — MLlib pipeline: logistic regression + random forest, train 2024 / test 2025, AUC, precision/recall for denials, calibration |
+| Person C | Step 7 — Next.js form + results page using mock data now; MongoDB Atlas setup (step 6) |
+
+---
+
+## How to re-run anything (on the cluster)
+
+```bash
+bash ~/download_hmda.sh                                   # step 1 (skips files already in HDFS)
+nohup spark-submit ~/clean_sample.py > ~/clean_log.txt 2>&1 &   # step 2
+# step 3 (delete old output first: hdfs dfs -rm -r hmda/mr/approval_counts)
+cd ~/mapreduce && hadoop jar /usr/lib/hadoop/hadoop-streaming.jar \
+  -files mapper.py,reducer.py -mapper "python3 mapper.py" \
+  -combiner "python3 reducer.py" -reducer "python3 reducer.py" \
+  -input hmda/clean/sample_tsv -output hmda/mr/approval_counts
+```
+
+**Cluster tips**
+- Run long jobs with `nohup ... &` so they survive a browser disconnect.
+- On this cluster, `print()` output from Spark jobs does **not** appear in the nohup log. Read it with:
+  `yarn logs -applicationId <application_id> -log_files stdout` (the id is in the log, `grep application_ ~/clean_log.txt`).
+- `hdfs dfs -cat file | head` prints a harmless "Unable to write to output stream" — add `2>/dev/null`.
