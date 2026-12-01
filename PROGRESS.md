@@ -6,14 +6,14 @@
 predicts approval, and (3) build a website that shows a user their chance of approval and which
 lenders approve people like them.
 
-**Status:** Steps 1–3 of 8 done (data download, cleaning + 1M sample, MapReduce). Next is analysis + ML.
+**Status:** Steps 1–4 of 8 done (data download, cleaning + 1M sample, MapReduce, Spark SQL analysis + charts). Next is the ML model.
 
 ```
  1. Download raw data      ✅ done   ingest/download_hmda.sh
  2. Clean + 1M sample      ✅ done   etl/clean_sample.py
  3. MapReduce counts       ✅ done   mapreduce/mapper.py, mapreduce/reducer.py
- 4. Spark SQL analysis     ⬜ next   (answers the 4 research questions + charts)
- 5. MLlib model            ⬜        (logistic regression + random forest)
+ 4. Spark SQL analysis     ✅ done   analysis/analysis.py, analysis/fetch_state_trends.py, analysis/make_charts.py
+ 5. MLlib model            ⬜ next   (logistic regression + random forest)
  6. Export to MongoDB      ⬜
  7. Next.js website        ⬜        (can start now with mock data)
  8. Report + demo          ⬜
@@ -41,6 +41,7 @@ hmda/raw/ts/year=2025/ts_2025.csv            4,782 rows
 hmda/clean/sample_parquet/               1,000,680 rows  20 MB    cleaned sample, partitioned year/state_code
 hmda/clean/sample_tsv/                   1,000,680 rows  58 MB    6-column text copy for MapReduce
 hmda/mr/approval_counts/                                          MapReduce output
+hmda/analysis/<table>/                                            step 4 result tables (copies in results/analysis/*.csv)
 ```
 
 ---
@@ -94,6 +95,22 @@ Hadoop streaming job: `mapper.py` emits `county|year|code` and `lender|year|lei|
 - Biggest lenders: United Wholesale Mortgage (47,820 apps in 2024, 90.6% approved), Rocket Mortgage (85.7%),
   CrossCountry Mortgage (97.1%).
 
+## Step 4 — Analysis (Spark SQL + HMDA API) ✅
+
+- `analysis/analysis.py` (cluster, `spark-submit --deploy-mode client`): 13 tables → HDFS `hmda/analysis/`,
+  copied to `results/analysis/*.csv`. Printed output: `results/step4_analysis_output.txt`.
+- `analysis/fetch_state_trends.py` (laptop): 2021–2025 denial rate per state from the public HMDA Data Browser API
+  → `results/analysis/q4_state_trend_api.csv`.
+- `analysis/make_charts.py` (laptop, no installs needed) → **`results/analysis/charts.html`** (14 interactive Plotly charts;
+  open in a browser, camera icon saves a PNG for the report/slides).
+
+| Question | Answer from the data |
+|---|---|
+| Q1 What affects approval? | Income <$50k: 59% approved vs ~94% at $150k+. DTI >60%: 12%. Loans <$150k: 63%. Loan ≥5x income: 62%. VA 92% vs conventional 84%. Lowest states MS 72%, LA 74%, KY 78%; lowest counties mostly rural Kentucky. |
+| Q2 What matters most? | DTI. Above 60% DTI approval is <25% at every LTV; LTV matters mainly above 100%. Denial reasons: DTI 39%, **credit history 36%** (not in HMDA → limit of our model), cash 16%. |
+| Q3 Which lenders approve people like me? | `q3_lenders_by_segment.csv`: top 10 lenders per DTI × income group (50+ apps). Most big lenders approve 85–97%; manufactured-home lenders are far lower (21st Mortgage 29%, Vanderbilt 31%, Triad 45%). |
+| Q4 Change since 2022? | National home-purchase denial rate 11.4% (2021) → 13.3% (2022) → 14.5% (2023) → 13.9% (2024) → 13.4% (2025). Our own Spark numbers on raw data: 14.46% / 13.94% (≈0.5 pt higher than the API, same trend — likely a different data version). Some MO/KY counties rose 10–16 pts from 2024 to 2025. |
+
 ---
 
 ## What we've learned so far (early findings)
@@ -126,7 +143,6 @@ Hadoop streaming job: `mapper.py` emits `county|year|code` and `lender|year|lei|
 
 | Who | Next task |
 |---|---|
-| Person A | Step 4 — Spark SQL queries for the 4 research questions + Plotly charts; credit-history share of denials |
 | Person B | Step 5 — MLlib pipeline: logistic regression + random forest, train 2024 / test 2025, AUC, precision/recall for denials, calibration |
 | Person C | Step 7 — Next.js form + results page using mock data now; MongoDB Atlas setup (step 6) |
 
@@ -142,6 +158,8 @@ cd ~/mapreduce && hadoop jar /usr/lib/hadoop/hadoop-streaming.jar \
   -files mapper.py,reducer.py -mapper "python3 mapper.py" \
   -combiner "python3 reducer.py" -reducer "python3 reducer.py" \
   -input hmda/clean/sample_tsv -output hmda/mr/approval_counts
+# step 4
+cd ~/analysis && nohup spark-submit --deploy-mode client analysis.py > ~/analysis_log.txt 2>&1 &
 ```
 
 **Cluster tips**
