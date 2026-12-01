@@ -1,6 +1,7 @@
 # Raw / processed data never goes in git (too large) — it lives in HDFS
 data/
 *.zip
+*.tgz
 *.csv
 *.parquet
 hmda_download/
@@ -22,3 +23,9 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local Claude Code preview settings
+.claude/
+
+# Analysis result tables are small aggregates and DO belong in git
+!results/analysis/*.csv
