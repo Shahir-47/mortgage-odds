@@ -6,15 +6,15 @@
 predicts approval, and (3) build a website that shows a user their chance of approval and which
 lenders approve people like them.
 
-**Status:** Steps 1–4 of 8 done (data download, cleaning + 1M sample, MapReduce, Spark SQL analysis + charts). Next is the ML model.
+**Status:** Steps 1–5 of 8 done (data download, cleaning + 1M sample, MapReduce, analysis + charts, ML model). Next is MongoDB + website.
 
 ```
  1. Download raw data      ✅ done   ingest/download_hmda.sh
  2. Clean + 1M sample      ✅ done   etl/clean_sample.py
  3. MapReduce counts       ✅ done   mapreduce/mapper.py, mapreduce/reducer.py
  4. Spark SQL analysis     ✅ done   analysis/analysis.py, analysis/fetch_state_trends.py, analysis/make_charts.py
- 5. MLlib model            ⬜ next   (logistic regression + random forest)
- 6. Export to MongoDB      ⬜
+ 5. MLlib model            ✅ done   model/train_model.py
+ 6. Export to MongoDB      ⬜ next
  7. Next.js website        ⬜        (can start now with mock data)
  8. Report + demo          ⬜
 ```
@@ -41,6 +41,7 @@ hmda/raw/ts/year=2025/ts_2025.csv            4,782 rows
 hmda/clean/sample_parquet/               1,000,680 rows  20 MB    cleaned sample, partitioned year/state_code
 hmda/clean/sample_tsv/                   1,000,680 rows  58 MB    6-column text copy for MapReduce
 hmda/mr/approval_counts/                                          MapReduce output
+hmda/model/                                                       step 5 models, website formula, metrics (copies in results/model/)
 hmda/analysis/<table>/                                            step 4 result tables (copies in results/analysis/*.csv)
 ```
 
@@ -111,6 +112,32 @@ Hadoop streaming job: `mapper.py` emits `county|year|code` and `lender|year|lei|
 | Q3 Which lenders approve people like me? | `q3_lenders_by_segment.csv`: top 10 lenders per DTI × income group (50+ apps). Most big lenders approve 85–97%; manufactured-home lenders are far lower (21st Mortgage 29%, Vanderbilt 31%, Triad 45%). |
 | Q4 Change since 2022? | National home-purchase denial rate 11.4% (2021) → 13.3% (2022) → 14.5% (2023) → 13.9% (2024) → 13.4% (2025). Our own Spark numbers on raw data: 14.46% / 13.94% (≈0.5 pt higher than the API, same trend — likely a different data version). Some MO/KY counties rose 10–16 pts from 2024 to 2025. |
 
+## Step 5 — Approval model (Spark MLlib) ✅
+
+`model/train_model.py` (cluster). Train = 2024 sample, test = 2025 sample. Output: `results/step5_model_output.txt`,
+tables + website files in `results/model/`.
+
+- **Rows:** dropped rows with missing/exempt DTI or LTV or missing income (decision 1) → 603,638 train, 257,888 test.
+- **Inputs (71):** log income, log loan amount, loan-to-income, manufactured home (0/1), smoothed 2024 county approval
+  rate, one-hot DTI range, LTV range, loan type, state. No lender, denial reasons, race, sex or age.
+- **Models:** logistic regression and random forest (100 trees, depth 10).
+
+| 2025 test | AUC | Precision (denials) | Recall (denials) |
+|---|---:|---:|---:|
+| Random forest (cutoff 0.20) | **0.795** | 0.61 | 0.45 |
+| Logistic regression (cutoff 0.25) | 0.771 | 0.58 | 0.39 |
+| Rule "deny if DTI > 60%" | – | 0.81 | 0.25 |
+| Approve everyone | 0.5 | – | 0 (accuracy 90.9%) |
+
+- **Calibration:** logistic regression's percentages match reality for the 92% of applicants it scores 80%+;
+  random forest is too optimistic for risky applicants. → **Website uses logistic regression.**
+- **Most important:** DTI > 60%, manufactured home, loan-to-income, loan type (VA/FHA higher).
+- **Fairness check:** race is not an input, but the model over-predicts approval for Black applicants
+  (87% predicted vs 82% actual), likely due to credit history it cannot see. Mention in the report.
+- **Website files:** `results/model/lr_website.json` (intercept + coefficients + how to compute each input) and
+  `results/model/county_rate.csv` (3,160 counties). Example: $100k income, $300k loan, DTI 36–43%, 20% down,
+  Harris County TX → 94.7%; same with DTI > 60% → 16.9%.
+
 ---
 
 ## What we've learned so far (early findings)
@@ -143,7 +170,6 @@ Hadoop streaming job: `mapper.py` emits `county|year|code` and `lender|year|lei|
 
 | Who | Next task |
 |---|---|
-| Person B | Step 5 — MLlib pipeline: logistic regression + random forest, train 2024 / test 2025, AUC, precision/recall for denials, calibration |
 | Person C | Step 7 — Next.js form + results page using mock data now; MongoDB Atlas setup (step 6) |
 
 ---
@@ -160,6 +186,8 @@ cd ~/mapreduce && hadoop jar /usr/lib/hadoop/hadoop-streaming.jar \
   -input hmda/clean/sample_tsv -output hmda/mr/approval_counts
 # step 4
 cd ~/analysis && nohup spark-submit --deploy-mode client analysis.py > ~/analysis_log.txt 2>&1 &
+# step 5
+cd ~/model && nohup spark-submit --deploy-mode client train_model.py > ~/model_log.txt 2>&1 &
 ```
 
 **Cluster tips**

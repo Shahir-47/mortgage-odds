@@ -12,6 +12,7 @@ Buying a home usually starts with one question: *will a lender say yes?* This pr
    **lenders that most often approve people like them**.
 
 > Live status, numbers and open team decisions: see **[PROGRESS.md](PROGRESS.md)**.
+> New to the code? **[docs/CODE_GUIDE.md](docs/CODE_GUIDE.md)** explains every file line by line in plain English.
 > Interactive charts: download and open **[results/analysis/charts.html](results/analysis/charts.html)** in a browser.
 
 ---
@@ -39,7 +40,7 @@ flowchart LR
 | 2 | Clean, filter, 1M stratified sample | PySpark | [`etl/clean_sample.py`](etl/clean_sample.py) | ✅ |
 | 3 | Approval counts by county and lender | Hadoop MapReduce (streaming) | [`mapreduce/`](mapreduce/) | ✅ |
 | 4 | Answer the 4 research questions + charts | Spark SQL, HMDA API, Plotly | [`analysis/`](analysis/) | ✅ |
-| 5 | Approval model (logistic regression + random forest) | Spark MLlib | `model/` | 🔄 in progress |
+| 5 | Approval model (logistic regression + random forest) | Spark MLlib | [`model/train_model.py`](model/train_model.py) | ✅ |
 | 6 | Store predictions / lender tables | MongoDB | | ⬜ |
 | 7 | Website: approval odds + lender suggestions | Next.js | | ⬜ |
 | 8 | Report + demo | | | ⬜ |
@@ -70,6 +71,12 @@ are kept in [`results/`](results/).
 | **Q3.** Which lenders approve applicants like me? | Most large lenders approve 85–97%. Manufactured-home lenders (21st Mortgage 29%, Vanderbilt 31%, Triad 45%) approve far fewer. Top 10 lenders per DTI × income group: [`q3_lenders_by_segment.csv`](results/analysis/q3_lenders_by_segment.csv). |
 | **Q4.** How have approval rates changed since 2022? | National home-purchase denial rate: 11.4% (2021) → 13.3% (2022) → 14.5% (2023) → 13.9% (2024) → 13.4% (2025). |
 
+## Model results (step 5)
+
+Trained on 2024, tested on 2025 applications it never saw. Random forest AUC **0.80**, logistic regression **0.77**
+(0.5 = coin flip). Logistic regression's probabilities are better calibrated, so the website uses it
+([`results/model/lr_website.json`](results/model/lr_website.json)). Details: [PROGRESS.md](PROGRESS.md).
+
 ## Repository layout
 
 ```
@@ -79,6 +86,8 @@ mapreduce/mapper.py, reducer.py step 3: Hadoop streaming job (reducer is also th
 analysis/analysis.py           step 4: Spark SQL tables for Q1-Q4 (runs on the cluster)
 analysis/fetch_state_trends.py step 4: 2021-2025 state trends from the HMDA Data Browser API (runs anywhere)
 analysis/make_charts.py        step 4: builds results/analysis/charts.html from the CSV tables (Python stdlib only)
+model/train_model.py           step 5: logistic regression + random forest, metrics, website formula
+docs/CODE_GUIDE.md             every file explained in plain English
 results/                       saved job outputs and result tables used in the report
 PROGRESS.md                    detailed status, numbers, open decisions, team split
 ```
@@ -103,6 +112,9 @@ cd mapreduce && hadoop jar /usr/lib/hadoop/hadoop-streaming.jar \
 
 # 4. analysis tables -> hdfs hmda/analysis/<table>/
 cd ~/analysis && nohup spark-submit --deploy-mode client analysis.py > ~/analysis_log.txt 2>&1 &
+
+# 5. model -> hdfs hmda/model/
+cd ~/model && nohup spark-submit --deploy-mode client train_model.py > ~/model_log.txt 2>&1 &
 ```
 
 On your laptop (Python 3, no extra packages):
