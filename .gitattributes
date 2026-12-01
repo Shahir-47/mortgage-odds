@@ -1,0 +1,7 @@
+# Scripts run on the Linux cluster: always keep Linux (LF) line endings,
+# even when checked out on Windows. CRLF breaks bash ("$'\r': command not found").
+*.sh   text eol=lf
+*.py   text eol=lf
+*.md   text eol=lf
+*.txt  text eol=lf
+*.pdf  binary

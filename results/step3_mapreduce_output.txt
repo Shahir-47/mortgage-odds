@@ -1,0 +1,19 @@
+Step 3 output — Hadoop streaming job (mapreduce/mapper.py + reducer.py, reducer also used as combiner), run 2026-12-01
+Input : hdfs hmda/clean/sample_tsv (1,000,680 rows)
+Output: hdfs hmda/mr/approval_counts   (key \t applications \t approved)
+
+Totals check:
+lender: 7951 keys, 1000680 applications, 858561 approved
+county: 6298 keys, 986593 applications, 854554 approved      (1.4% of rows have no county)
+
+Top 10 lender-years by applications (applications, approved):
+lender|2024|549300HW662MN1WU8550|United Wholesale Mortgage            47820   43323   (90.6%)
+lender|2024|549300FGXN1K3HLB1R50|ROCKET MORTGAGE                      29083   24914   (85.7%)
+lender|2025|549300HW662MN1WU8550|United Wholesale Mortgage            19971   18176   (91.0%)
+lender|2024|549300XQVJ1XBNFA5536|21ST MORTGAGE                        19681    5717   (29.0%)  manufactured homes
+lender|2024|549300CB67L6KPJLHE19|TRIAD FINANCIAL SERVICES, INC.       16237    7142   (44.0%)  manufactured homes
+lender|2024|549300VZVN841I2ILS84|CROSSCOUNTRY MORTGAGE, LLC           15780   15318   (97.1%)
+lender|2024|5493001SXWZ4OFP8Z903|DHI Mortgage Company, LTD.           14897   13071   (87.7%)
+lender|2024|5493000YNV8IX4VD3X12|VANDERBILT MORTGAGE AND FINANCE, INC 14231    4306   (30.3%)  manufactured homes
+lender|2024|549300DD5QQUHO6PCH70|Mortgage Research Center             12921   11484   (88.9%)
+lender|2025|549300FGXN1K3HLB1R50|ROCKET MORTGAGE                      12292   10627   (86.5%)

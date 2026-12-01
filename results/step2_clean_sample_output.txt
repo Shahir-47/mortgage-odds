@@ -1,0 +1,44 @@
+Step 2 output — etl/clean_sample.py on NYU Dataproc (YARN app application_1788279331828_10391), run 2026-11-29
+Outputs: hdfs hmda/clean/sample_parquet (20.4 MB), hmda/clean/sample_tsv (57.8 MB)
+
+=============== FILTER FUNNEL (rows remaining after each filter) ===============
+step                                       2024           2025
+raw rows                             12,229,298     13,543,606
+approved or denied                    8,636,578      9,360,942
+home purchase                         4,299,553      4,358,716
+buyer will live there                 3,794,116      3,828,884
+1-4 units                             3,794,029      3,828,780
+first mortgage (first lien)           3,625,785      3,651,862
+not business purpose                  3,619,927      3,644,816
+not reverse mortgage                  3,618,176      3,643,115
+not home-equity line                  3,595,903      3,618,414
+=============== SAMPLING ===============
+2024: 3,595,903 clean rows -> target 700,000 (fraction 0.1947)
+2025: 3,618,414 clean rows -> target 300,000 (fraction 0.0829)
+=============== SAMPLE vs FULL CLEAN DATA (approval rate should match) ===============
+2024: sample rows 699,566 | approval rate sample 85.67% vs full 85.64%
+2025: sample rows 301,114 | approval rate sample 86.09% vs full 86.11%
+TOTAL sample rows: 1,000,680
+=============== DEBT-TO-INCOME BUCKETS (approval rate) ===============
+|dti_bucket|rows  |approval_pct|
+|20-29%    |122999|90.2        |
+|30-35%    |137865|91.8        |
+|36-43%    |268412|92.2        |
+|44-49%    |249988|91.9        |
+|50-60%    |108649|77.0        |
+|<20%      |38624 |78.6        |
+|>60%      |41850 |12.3        |
+|Exempt    |21223 |89.2        |
+|Missing   |11070 |51.5        |
+=============== LOAN-TO-VALUE BUCKETS (approval rate) ===============
+|ltv_bucket|rows  |approval_pct|
+|80-90%    |113671|90.8        |
+|90-95%    |131383|88.8        |
+|95-100%   |265086|88.1        |
+|<=80%     |324583|93.3        |
+|>100%     |44700 |80.9        |
+|Exempt    |21237 |89.2        |
+|Missing   |100020|47.2        |
+=============== MISSING VALUES (% of sample rows) ===============
+|state_code|county_code|income_k|loan_amount|property_value|cltv |dti_num|lender_name|
+|1.09      |1.41       |0.77    |0.0        |3.74          |12.12|3.23   |0.0        |
