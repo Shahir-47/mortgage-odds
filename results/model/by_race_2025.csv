@@ -1,0 +1,19 @@
+model,derived_race,apps,actual_pct,predicted_pct
+logistic_regression,White,173756,92.3,91.17
+logistic_regression,Race Not Available,34938,89.32,90.3
+logistic_regression,Black or African American,21067,82.06,86.56
+logistic_regression,Asian,17499,91.09,92.3
+logistic_regression,Joint,7613,92.17,91.87
+logistic_regression,American Indian or Alaska Native,1795,86.3,87.4
+logistic_regression,2 or more minority races,712,86.24,87.92
+logistic_regression,Native Hawaiian or Other Pacific Islander,470,87.02,87.42
+logistic_regression,Free Form Text Only,38,73.68,89.55
+random_forest,White,173756,92.3,91.04
+random_forest,Race Not Available,34938,89.32,90.37
+random_forest,Black or African American,21067,82.06,87.52
+random_forest,Asian,17499,91.09,91.77
+random_forest,Joint,7613,92.17,91.39
+random_forest,American Indian or Alaska Native,1795,86.3,87.99
+random_forest,2 or more minority races,712,86.24,88.21
+random_forest,Native Hawaiian or Other Pacific Islander,470,87.02,87.82
+random_forest,Free Form Text Only,38,73.68,90.39

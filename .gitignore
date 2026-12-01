@@ -29,3 +29,4 @@ Thumbs.db
 
 # Analysis result tables are small aggregates and DO belong in git
 !results/analysis/*.csv
+!results/model/*.csv

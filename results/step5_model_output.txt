@@ -1,0 +1,129 @@
+Step 5 - Spark MLlib model (model/train_model.py), run on NYU Dataproc with
+    spark-submit --deploy-mode client train_model.py
+Train = 2024 sample, test = 2025 sample. Tables saved under HDFS hmda/model/metrics/<table>/.
+
+============ ROWS USED (missing / exempt DTI or LTV and missing income are dropped) ============
+2024: 603,638 of 699,566 rows kept (86.3%)
+2025: 257,888 of 301,114 rows kept (85.6%)
+features: 71 (5 numeric + 66 one-hot); references: {'dti_bucket': '36-43%', 'ltv_bucket': '<=80%', 'loan_type': '1', 'state_code': 'TX'}
+train rows 603,638, test rows 257,888
+============ test_2025_metrics ============
++---------------------------+----------------------+------+-------------+----------------+-------------+---------+--------+
+|model                      |threshold             |auc   |pr_auc_denied|precision_denied|recall_denied|f1_denied|accuracy|
++---------------------------+----------------------+------+-------------+----------------+-------------+---------+--------+
+|logistic_regression        |0.50                  |0.7705|0.4892       |0.7815          |0.2863       |0.4191   |0.9278  |
+|logistic_regression        |best F1 on 2024 = 0.25|0.7705|0.4892       |0.5777          |0.3923       |0.4673   |0.9187  |
+|random_forest              |0.50                  |0.7951|0.5223       |0.9217          |0.2548       |0.3992   |0.9303  |
+|random_forest              |best F1 on 2024 = 0.20|0.7951|0.5223       |0.6127          |0.4457       |0.516    |0.924   |
+|baseline: deny if DTI > 60%|rule                  |NULL  |NULL         |0.8116          |0.2457       |0.3772   |0.9262  |
+|baseline: approve everyone |rule                  |0.5   |0.091        |0.0             |0.0          |0.0      |0.909   |
++---------------------------+----------------------+------+-------------+----------------+-------------+---------+--------+
+============ calibration_2025 (bin = predicted approval 0-10%, 10-20%, ...) ============
++-------------------+---+------+-------------+----------+
+|model              |bin|apps  |predicted_pct|actual_pct|
++-------------------+---+------+-------------+----------+
+|logistic_regression|0  |1571  |5.12         |2.74      |
+|logistic_regression|1  |2760  |14.95        |6.52      |
+|logistic_regression|2  |1753  |24.36        |16.37     |
+|logistic_regression|3  |1289  |34.91        |46.94     |
+|logistic_regression|4  |1219  |45.08        |62.51     |
+|logistic_regression|5  |1515  |55.32        |61.98     |
+|logistic_regression|6  |2831  |65.77        |64.57     |
+|logistic_regression|7  |7911  |75.87        |73.33     |
+|logistic_regression|8  |28771 |85.95        |87.54     |
+|logistic_regression|9  |208268|95.37        |95.45     |
+|random_forest      |0  |369   |7.88         |1.63      |
+|random_forest      |1  |1645  |14.82        |1.46      |
+|random_forest      |2  |1968  |25.86        |6.2       |
+|random_forest      |3  |1640  |34.97        |10.79     |
+|random_forest      |4  |862   |44.99        |20.77     |
+|random_forest      |5  |1564  |55.85        |43.29     |
+|random_forest      |6  |3081  |65.49        |58.62     |
+|random_forest      |7  |5934  |75.25        |60.97     |
+|random_forest      |8  |25097 |87.29        |87.97     |
+|random_forest      |9  |215728|94.03        |95.37     |
++-------------------+---+------+-------------+----------+
+============ by_race_2025 (race is NOT a model input; analysis only) ============
++-------------------+-----------------------------------------+------+----------+-------------+
+|model              |derived_race                             |apps  |actual_pct|predicted_pct|
++-------------------+-----------------------------------------+------+----------+-------------+
+|logistic_regression|White                                    |173756|92.3      |91.17        |
+|logistic_regression|Race Not Available                       |34938 |89.32     |90.3         |
+|logistic_regression|Black or African American                |21067 |82.06     |86.56        |
+|logistic_regression|Asian                                    |17499 |91.09     |92.3         |
+|logistic_regression|Joint                                    |7613  |92.17     |91.87        |
+|logistic_regression|American Indian or Alaska Native         |1795  |86.3      |87.4         |
+|logistic_regression|2 or more minority races                 |712   |86.24     |87.92        |
+|logistic_regression|Native Hawaiian or Other Pacific Islander|470   |87.02     |87.42        |
+|logistic_regression|Free Form Text Only                      |38    |73.68     |89.55        |
+|random_forest      |White                                    |173756|92.3      |91.04        |
+|random_forest      |Race Not Available                       |34938 |89.32     |90.37        |
+|random_forest      |Black or African American                |21067 |82.06     |87.52        |
+|random_forest      |Asian                                    |17499 |91.09     |91.77        |
+|random_forest      |Joint                                    |7613  |92.17     |91.39        |
+|random_forest      |American Indian or Alaska Native         |1795  |86.3      |87.99        |
+|random_forest      |2 or more minority races                 |712   |86.24     |88.21        |
+|random_forest      |Native Hawaiian or Other Pacific Islander|470   |87.02     |87.82        |
+|random_forest      |Free Form Text Only                      |38    |73.68     |90.39        |
++-------------------+-----------------------------------------+------+----------+-------------+
+============ lr_coefficients (top 30 by size) ============
++------------------+-----------+---------------+
+|feature           |coefficient|odds_multiplier|
++------------------+-----------+---------------+
+|county_rate       |9.4342     |12508.763      |
+|dti_bucket=>60%   |-4.4847    |0.011          |
+|state_code=VI     |2.6901     |14.733         |
+|dti_bucket=50-60% |-1.5519    |0.212          |
+|manufactured      |-1.4726    |0.229          |
+|loan_type=3       |1.275      |3.579          |
+|ltv_bucket=>100%  |-1.0301    |0.357          |
+|log_loan          |0.7198     |2.054          |
+|loan_type=2       |0.6235     |1.865          |
+|dti_bucket=<20%   |-0.4957    |0.609          |
+|ltv_bucket=95-100%|-0.4276    |0.652          |
+|state_code=DC     |-0.3966    |0.673          |
+|ltv_bucket=90-95% |-0.387     |0.679          |
+|log_income        |-0.3485    |0.706          |
+|ltv_bucket=80-90% |-0.312     |0.732          |
+|state_code=PR     |-0.3109    |0.733          |
+|state_code=SD     |0.3062     |1.358          |
+|state_code=WY     |0.2962     |1.345          |
+|state_code=NJ     |-0.2714    |0.762          |
+|state_code=CA     |-0.2637    |0.768          |
+|state_code=NY     |-0.2468    |0.781          |
+|state_code=RI     |0.2424     |1.274          |
+|state_code=MA     |-0.2419    |0.785          |
+|state_code=HI     |-0.2255    |0.798          |
+|state_code=ID     |0.2139     |1.239          |
+|state_code=CT     |-0.2133    |0.808          |
+|loan_to_income    |-0.1953    |0.823          |
+|loan_type=4       |0.1791     |1.196          |
+|state_code=MN     |0.168      |1.183          |
+|state_code=NC     |0.1463     |1.158          |
++------------------+-----------+---------------+
+============ rf_feature_importance (top 20) ============
++------------------+----------+
+|feature           |importance|
++------------------+----------+
+|dti_bucket=>60%   |0.4936    |
+|manufactured      |0.1046    |
+|loan_to_income    |0.0949    |
+|log_income        |0.0469    |
+|log_loan          |0.0436    |
+|dti_bucket=50-60% |0.0422    |
+|loan_type=3       |0.0381    |
+|loan_type=2       |0.0355    |
+|county_rate       |0.0316    |
+|dti_bucket=44-49% |0.0189    |
+|ltv_bucket=95-100%|0.0111    |
+|ltv_bucket=>100%  |0.0083    |
+|ltv_bucket=90-95% |0.0047    |
+|dti_bucket=30-35% |0.0043    |
+|state_code=FL     |0.0027    |
+|dti_bucket=<20%   |0.0026    |
+|dti_bucket=20-29% |0.0021    |
+|loan_type=4       |0.0011    |
+|state_code=CA     |9.0E-4    |
+|ltv_bucket=80-90% |7.0E-4    |
++------------------+----------+
+============ DONE: models and tables saved under hmda/model/ ============
