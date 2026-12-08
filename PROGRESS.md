@@ -191,7 +191,8 @@ What the site needs to do, using the data from step 6:
 - **The site shows:** their chance of approval from the step 5 model, the numbers behind it (monthly payment,
   DTI, LTV), and the lenders that approve people like them. That's the state list for their DTI range and home
   type, or the national list for their DTI range and income band when the state list has fewer than 3 lenders.
-  Builder lenders go in their own section.
+  Builder lenders go in their own section. The proposal also promised a note that the estimate doesn't include
+  credit score and is based on applicants with similar finances.
 - **The math:** `db/check_mongo.py` does all of it in Python: the DTI and LTV ranges, the monthly payment,
   DTI = (other debts + housing payment) ÷ monthly income, the model formula and the lender lookup. A correct site
   gives the same answers: Harris County TX at 40% DTI 94.7%, at 65% DTI 16.9%, Mercer County NJ (FHA, 46% DTI) 93.9%.
@@ -207,10 +208,21 @@ What the site needs to do, using the data from step 6:
 2. **Debt-to-income only hurts above 50%:** approval is ~90–92% from 20% to 49% DTI, 77% at 50–60%, and **12% above 60%**.
 3. **Surprise:** DTI *under* 20% has lower approval (78.6%) than 20–49% — likely unusual/unverifiable income.
 4. **Loan-to-value matters less:** 93% approval with 20%+ down (LTV ≤ 80%), 81% when LTV > 100%.
-5. **Manufactured-home lenders** (21st Mortgage 29%, Vanderbilt 30%, Triad 44% approval) are among the biggest
+5. **Manufactured-home lenders** (2024: 21st Mortgage 29%, Vanderbilt 30%, Triad 44% approval; both years together: 29%, 31%, 45%) are among the biggest
    lenders and approve far fewer applicants — they serve a different market.
 
 ---
+
+## Differences from the proposal (explain these in the report)
+
+- **Sample size:** 1,000,680 rows (699,566 from 2024 to train, 301,114 from 2025 to test) instead of the proposal's
+  "up to 3 million" (2M + 1M), to stay within the course's ~1M-row cap.
+- **Filters:** besides the proposal's filters (approved or denied, home purchase, 1–4 units, owner-occupied), we
+  also dropped second liens, business loans, reverse mortgages and home-equity lines (step 2 funnel).
+- **Q4 by county:** only 2024 to 2025, because those are the only years we have full files for. The state and
+  national trends cover 2021 to 2025 through the API.
+- **Denial rates in the intro:** the proposal's "16% in 2021 to 25% in 2023" counts all mortgage applications.
+  Our Q4 numbers are home purchases only (11.7% in 2021, 15.0% in 2023), so say which one a number refers to.
 
 ## Decisions we made (these were open before)
 
