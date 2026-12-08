@@ -52,7 +52,10 @@ Step 3  mapreduce/mapper.py + reducer.py   TSV -> counts per county and per lend
 Step 4  analysis/analysis.py           Spark SQL -> 13 result tables
         analysis/fetch_state_trends.py public API -> 2021-2025 state trends
         analysis/make_charts.py        tables -> charts.html
+        analysis/lenders.py            sample -> lender lists per state and DTI range (Q3, for the website)
 Step 5  model/train_model.py           sample -> 2 trained models + scores + website formula
+Step 6  db/load_mongo.py               model + counties + lender lists -> MongoDB Atlas
+        db/check_mongo.py              runs the website's lookups against MongoDB
 ```
 
 ---
@@ -186,6 +189,30 @@ The run command (in the README) is:
 
 No packages need to be installed: Python only writes text; the browser does the drawing.
 
+### Step 4d: `analysis/lenders.py` (Spark SQL)
+
+**Job:** make the lender lists the website shows. It replaces the Q3 table in `analysis.py`, which listed Lennar
+twice (it changed its name between years), put manufactured-home lenders in everyone's lists, ranked
+builder-owned lenders next to regular ones, and had no per-state lists.
+
+| Lines | What happens |
+|---|---|
+| 21–32 | Settings: reads the sample from Kavish's HDFS folder and writes to `hmda/lenders` in your own HDFS home. A lender needs 20+ applications to be in a state list and 50+ for a national list. `SMOOTHING = 20` is for the score (below), and `TOP = 10` lenders are kept per list. |
+| 44–65 | The 15 **builder-owned lenders**, by LEI (PulteGroup, Lennar, D.R. Horton, Clayton Homes' Vanderbilt…). They mostly lend on homes their builder sells, so they approve close to 100%. They get their own ranking so they don't crowd out regular lenders. |
+| 67–74 | One name per lender: `max_by(lender_name, year)` takes the name from its latest year. Everything after this groups by `lei`, so a renamed lender is one row. |
+| 76–91 | `apps`: every application with a known DTI range, plus `manufactured` (1 if `construction_method` is 2) and an income band. |
+| 93–135 | `LISTS_SQL`, one query used twice. `segments` = applications and approval rate per list. `lenders` = each lender in each list, with the minimum. `scored` adds the name, the builder flag and the **score**. `ranked` numbers the lenders 1, 2, 3… inside each list, separately for builders (`PARTITION BY {seg}, builder IS NOT NULL`). The last `SELECT` keeps the top 10 and still gives every list a row, so a list where no lender reached the minimum keeps its approval rate. |
+| 137–149 | Runs the query for **state lists** (state × DTI range × home type) and **national lists** (DTI range × income band × home type). |
+| 152–163 | Saves each as one CSV. `escape='"'` writes quotes inside names the way Python's `csv` module reads them. |
+| 166–243 | Printed checks: rows and lists, no lender twice in a list (should be 0), how many states have 3+ lenders per DTI range, the NJ example, the old TRIAD case, Lennar, and which builder lenders were found. |
+
+**The score** is a smoothed approval rate: (approved + 20 × list rate) ÷ (apps + 20). Small lenders get pulled
+toward the list's rate. In a list where 90% get approved, 30 of 30 scores 96.0% and 970 of 1,000 scores 96.9%,
+so the lender with the longer record ranks first.
+
+**Result:** `lenders_state.csv` (721 lists, 4,093 rows) and `lenders_national.csv` (84 lists, 827 rows), copied
+into `results/analysis/` with `hdfs dfs -getmerge`.
+
 ---
 
 ### Step 5: `model/train_model.py` (Spark MLlib)
@@ -253,6 +280,36 @@ percentages match reality better (calibration), so the website uses it. Full num
 
 ---
 
+### Step 6: `db/load_mongo.py` (pymongo, runs on the laptop)
+
+**Job:** put everything the website needs into MongoDB Atlas, so the site can answer a visitor with a few small
+lookups instead of running Spark.
+
+| Lines | What happens |
+|---|---|
+| 23–31 | File paths, and connecting with the `MONGODB_URI` environment variable (the Atlas connection string, which never goes in the code). |
+| 33–40 | **`model`**: `lr_website.json` from step 5, stored as one document with `_id` `"lr"`. |
+| 42–104 | **`counties`**: reads `county_rate.csv` and the Census county file (pipe-separated text inside a zip; it tries UTF-8 first because of names like Doña Ana County). Every Census county gets a document with its name and state. Counties with no 2024 applications in the sample get the overall rate, the same as `train_model.py`. The index on `state_code` makes the "counties in this state" dropdown fast. It prints the codes with no Census name: Guam and the U.S. Virgin Islands, which the Census file leaves out. |
+| 111–168 | `load_lists` turns a lender CSV into **one document per list**, with an `_id` like `"NJ\|36-43%\|0"` (state, DTI range, manufactured) and the lenders inside, regular and builder lenders in separate arrays. The website gets a whole list with one lookup. Lines 149–154 drop lenders whose approval rate is below their list's average, so a list never suggests a below-average lender. |
+| 171–181 | Loads **`lenders_state`** (721 documents) and **`lenders_national`** (84), then prints the collections. Every run drops and reloads them, so it's safe to run again. |
+
+### Step 6: `db/check_mongo.py` (pymongo, runs on the laptop)
+
+**Job:** run the same lookups and math the website will, in Python, to prove the data in MongoDB is right.
+
+| Lines | What happens |
+|---|---|
+| 16–21 | Counts the documents in each collection and loads the model. |
+| 24–66 | The same DTI, LTV and income ranges as `clean_sample.py` and `lenders.py`. |
+| 69–81 | `monthly_payment` is the standard fixed-rate loan formula. `debt_to_income` = (other debts + housing payment) ÷ monthly income. HMDA's DTI includes the new mortgage, so the website has to add it. |
+| 84–106 | `chance_of_approval` builds the same 71 inputs as `train_model.py` (log income, log loan, loan-to-income, manufactured, county rate, and the one-hot DTI, LTV, loan type and state) and applies `1 / (1 + e^-score)`. |
+| 109–117 | `lender_list`: the state list if it has 3+ lenders, otherwise the national list for that DTI range and income band. |
+| 137–161 | Test cases: Harris County TX at 40% DTI 94.7%, at 65% DTI 16.9%, Mercer County NJ (FHA, 46% DTI) 93.9%; a full example from payment to DTI to chance; and three lender lists (New Jersey, Vermont falling back to the national list, a Texas manufactured home). |
+
+The website's API should do the same thing and give the same three numbers.
+
+---
+
 ## Part 3: Questions you may be asked
 
 **Why sample 1M rows instead of using all 25.8M?**
@@ -290,3 +347,21 @@ place without moving it across the network.
 **What is the combiner?**
 A "mini-reducer" that runs on each mapper's machine before data is sent to the reducers. It works here because adding
 counts can be done in any order and in pieces.
+
+**Why MongoDB for the website?**
+Each visitor needs a few small lookups: one county, one lender list and the model formula. Each list is stored as one
+document with its lenders inside, so the site gets a whole list in one lookup by `_id`. Spark and HDFS only run on the
+cluster, so the website can't use them directly.
+
+**How are lenders ranked, and why not just by approval rate?**
+On raw rate, a lender with 30 of 30 approved beats one with 970 of 1,000, but 30 applications isn't much evidence. The
+score pulls small lenders toward their list's average: (approved + 20 × list rate) ÷ (apps + 20). Lenders need 20+
+applications for a state list and 50+ for a national one, and the loader drops any lender below its list's average.
+
+**Why are builder lenders listed separately?**
+Lenders owned by home builders (Lennar, D.R. Horton, Pulte…) mostly lend to people buying that builder's homes, so they
+approve almost everyone. Ranked with regular lenders, they would push the lenders most buyers can actually use off the list.
+
+**Why don't the Q4 API numbers match our Spark numbers?**
+`fetch_state_trends.py` adds up one API call per state, which leaves out applications with no state listed. The API's
+nationwide numbers (14.45% for 2024, 13.94% for 2025) match our Spark numbers on the raw files (14.46% and 13.94%).

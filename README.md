@@ -30,8 +30,10 @@ flowchart LR
     F[HMDA Data Browser API<br/>2021-2025] -->|fetch_state_trends.py| E
     E -->|make_charts.py| G[charts.html<br/>Plotly]
     C --> H[Spark MLlib model<br/>train 2024 / test 2025]
-    H --> I[(MongoDB)]
-    E --> I
+    C -->|analysis/lenders.py| L[Lender lists<br/>state + national]
+    H -->|db/load_mongo.py| I[(MongoDB Atlas)]
+    L -->|db/load_mongo.py| I
+    K[Census county names] --> I
     I --> J[Next.js website]
 ```
 
@@ -42,8 +44,8 @@ flowchart LR
 | 3 | Count approvals by county and lender | Hadoop MapReduce (streaming) | [`mapreduce/`](mapreduce/) | ✅ |
 | 4 | Answer our 4 research questions + charts | Spark SQL, HMDA API, Plotly | [`analysis/`](analysis/) | ✅ |
 | 5 | Approval model (logistic regression + random forest) | Spark MLlib | [`model/train_model.py`](model/train_model.py) | ✅ |
-| 6 | Store predictions and lender tables | MongoDB | | ⬜ |
-| 7 | Website: approval odds + lender suggestions | Next.js | | ⬜ |
+| 6 | Load the model, county rates and lender lists into MongoDB | MongoDB Atlas, pymongo | [`db/`](db/) | ✅ |
+| 7 | Website: approval odds + lender suggestions | Next.js | | ⬜ in progress (Atheer) |
 | 8 | Report + demo | | | ⬜ |
 
 ## The data
@@ -73,8 +75,8 @@ result tables in [`results/`](results/).
 |---|---|
 | **Q1.** How likely is approval given income, debts, loan amount and location? | If you earn under $50k, about 59% of applications get approved; at $150k+, about 94%. Loans under $150k: 63%. The hardest states were Mississippi (72%), Louisiana (74%) and Kentucky (78%). |
 | **Q2.** Which factors matter most? | **Debt-to-income (DTI)**, by far. About 91% get approved at 20–49% DTI, 77% at 50–60%, and only **12% above 60%**. When lenders deny, they most often cite DTI (39%) and credit history (36%). Credit scores aren't in the public data, which limits any model. |
-| **Q3.** Which lenders approve people like me? | Most big lenders approve 85–97%. Manufactured-home lenders approve far fewer (21st Mortgage 29%, Vanderbilt 31%, Triad 45%). The top 10 lenders for each DTI × income group are in [`q3_lenders_by_segment.csv`](results/analysis/q3_lenders_by_segment.csv). |
-| **Q4.** How have approval rates changed since 2022? | The national home-purchase denial rate went 11.4% (2021) → 13.3% (2022) → 14.5% (2023) → 13.9% (2024) → 13.4% (2025). |
+| **Q3.** Which lenders approve people like me? | Most big lenders approve 85–97%. Manufactured-home lenders approve far fewer (21st Mortgage 29%, Vanderbilt 31%, Triad 45%), so manufactured homes get their own lists. The website's lists come from [`analysis/lenders.py`](analysis/lenders.py): the top 10 lenders for each state and DTI range ([`lenders_state.csv`](results/analysis/lenders_state.csv)), and national lists by DTI and income ([`lenders_national.csv`](results/analysis/lenders_national.csv)) for when a state has fewer than 3. Lenders owned by home builders (Lennar, D.R. Horton and 13 others) are listed separately. |
+| **Q4.** How have approval rates changed since 2022? | The national home-purchase denial rate went 11.4% (2021) → 13.3% (2022) → 14.5% (2023) → 13.9% (2024) → 13.4% (2025). These add up the per-state API calls, which leaves out applications with no state listed, so they run about half a point low. The API's nationwide numbers for 2024 and 2025 are 14.45% and 13.94%, the same as our Spark numbers on the raw files. To re-pull from the nationwide endpoint before the report. |
 
 ## How good is our model? (step 5)
 
@@ -92,7 +94,10 @@ mapreduce/mapper.py, reducer.py step 3: Hadoop streaming job (the reducer double
 analysis/analysis.py           step 4: Spark SQL tables for Q1-Q4 (runs on the cluster)
 analysis/fetch_state_trends.py step 4: 2021-2025 state trends from the HMDA Data Browser API (runs anywhere)
 analysis/make_charts.py        step 4: builds results/analysis/charts.html from the CSV tables (plain Python)
+analysis/lenders.py            step 4: Q3 lender lists per state and DTI range, used by the website (runs on the cluster)
 model/train_model.py           step 5: logistic regression + random forest, metrics, website formula
+db/load_mongo.py               step 6: loads the model, counties and lender lists into MongoDB Atlas
+db/check_mongo.py              step 6: runs the website's lookups against MongoDB and checks the model math
 docs/CODE_GUIDE.md             every file explained in plain English
 results/                       saved outputs and result tables for the report
 PROGRESS.md                    detailed status, numbers, open decisions, who's doing what
@@ -100,8 +105,8 @@ PROGRESS.md                    detailed status, numbers, open decisions, who's d
 
 ## Running it yourself
 
-Most of this runs on the **NYU Dataproc** cluster (`nyu-dataproc-m`); only the chart and API scripts run on
-your laptop. Put the scripts in your home folder on the cluster first. Paths like `hmda/...` are relative to
+Most of this runs on the **NYU Dataproc** cluster (`nyu-dataproc-m`); only the chart, API and MongoDB scripts
+run on your laptop. Put the scripts in your home folder on the cluster first. Paths like `hmda/...` are relative to
 your HDFS home.
 
 ```bash
@@ -122,13 +127,25 @@ cd ~/analysis && nohup spark-submit --deploy-mode client analysis.py > ~/analysi
 
 # 5. model -> hdfs hmda/model/
 cd ~/model && nohup spark-submit --deploy-mode client train_model.py > ~/model_log.txt 2>&1 &
+
+# Q3 lender lists -> hdfs hmda/lenders/, then merge each into one CSV to copy into results/analysis/
+cd ~/analysis && spark-submit --deploy-mode client lenders.py
+rm -f lenders_state.csv lenders_national.csv .lenders_state.csv.crc .lenders_national.csv.crc
+hdfs dfs -getmerge hmda/lenders/lenders_state lenders_state.csv
+hdfs dfs -getmerge hmda/lenders/lenders_national lenders_national.csv
 ```
 
-On your laptop (Python 3, nothing extra to install):
+On your laptop (Python 3; only step 6 needs `pip install pymongo`):
 
 ```bash
 python analysis/fetch_state_trends.py   # -> results/analysis/q4_state_trend_api.csv
 python analysis/make_charts.py          # -> results/analysis/charts.html
+
+# 6. MongoDB. Needs the Census county file in data/ (not in git):
+#    https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_counties_national.zip
+#    and MONGODB_URI set to the Atlas connection string (ask Shahir)
+python db/load_mongo.py                 # drops and reloads the 4 collections
+python db/check_mongo.py                # should print 94.7%, 16.9% and 93.9%
 ```
 
 **Things we learned the hard way on the cluster**

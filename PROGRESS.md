@@ -1,22 +1,23 @@
 # Mortgage Odds — Progress so far
 
-*CS-GY 6513 Big Data · Shahir (ka4121), Atheer (asa8396), Kavish (kr3565) · updated 2026-12-01*
+*CS-GY 6513 Big Data · Shahir (ka4121), Atheer (asa8396), Kavish (kr3565) · updated 2026-12-08*
 
 **Goal:** use HMDA 2024–2025 mortgage data to (1) find what drives approval, (2) train a model that
 predicts approval, and (3) build a website that shows a user their chance of approval and which
 lenders approve people like them.
 
-**Status:** Steps 1–5 of 8 done (data download, cleaning + 1M sample, MapReduce, analysis + charts, ML model). Next is MongoDB + website.
+**Status:** Steps 1–6 of 8 done (data download, cleaning + 1M sample, MapReduce, analysis + charts, ML model, MongoDB). Next is the website (Atheer) and the report + demo.
 
 ```
  1. Download raw data      ✅ done   ingest/download_hmda.sh
  2. Clean + 1M sample      ✅ done   etl/clean_sample.py
  3. MapReduce counts       ✅ done   mapreduce/mapper.py, mapreduce/reducer.py
- 4. Spark SQL analysis     ✅ done   analysis/analysis.py, analysis/fetch_state_trends.py, analysis/make_charts.py
+ 4. Spark SQL analysis     ✅ done   analysis/analysis.py, analysis/fetch_state_trends.py, analysis/make_charts.py,
+                                     analysis/lenders.py (Q3 lender lists for the website)
  5. MLlib model            ✅ done   model/train_model.py
- 6. Export to MongoDB      ⬜ next
- 7. Next.js website        ⬜        (can start now with mock data)
- 8. Report + demo          ⬜
+ 6. Load into MongoDB      ✅ done   db/load_mongo.py, db/check_mongo.py
+ 7. Next.js website        ⬜        in progress (Atheer)
+ 8. Report + demo          ⬜        demo in class the week of Dec 15
 ```
 
 ---
@@ -29,6 +30,8 @@ lenders approve people like them.
 | Data (raw + clean) | **HDFS** under `/user/kr3565_nyu_edu/hmda/` — never in GitHub (too big) |
 | Code | This folder → goes into the team GitHub repo |
 | Saved outputs for the report | `results/` |
+| Q3 lender lists in HDFS | `/user/ka4121_nyu_edu/hmda/lenders/` (Shahir's HDFS home; CSV copies in `results/analysis/`) |
+| Website data | **MongoDB Atlas**, free cluster `Cluster0`, database `mortgage_odds` (ask Shahir for access) |
 
 HDFS paths (folders are readable by other users — teammates can read with the full `/user/kr3565_nyu_edu/...` path,
 or copy them into their own HDFS home with `hdfs dfs -cp`):
@@ -109,8 +112,26 @@ Hadoop streaming job: `mapper.py` emits `county|year|code` and `lender|year|lei|
 |---|---|
 | Q1 What affects approval? | Income <$50k: 59% approved vs ~94% at $150k+. DTI >60%: 12%. Loans <$150k: 63%. Loan ≥5x income: 62%. VA 92% vs conventional 84%. Lowest states MS 72%, LA 74%, KY 78%; lowest counties mostly rural Kentucky. |
 | Q2 What matters most? | DTI. Above 60% DTI approval is <25% at every LTV; LTV matters mainly above 100%. Denial reasons: DTI 39%, **credit history 36%** (not in HMDA → limit of our model), cash 16%. |
-| Q3 Which lenders approve people like me? | `q3_lenders_by_segment.csv`: top 10 lenders per DTI × income group (50+ apps). Most big lenders approve 85–97%; manufactured-home lenders are far lower (21st Mortgage 29%, Vanderbilt 31%, Triad 45%). |
-| Q4 Change since 2022? | National home-purchase denial rate 11.4% (2021) → 13.3% (2022) → 14.5% (2023) → 13.9% (2024) → 13.4% (2025). Our own Spark numbers on raw data: 14.46% / 13.94% (≈0.5 pt higher than the API, same trend — likely a different data version). Some MO/KY counties rose 10–16 pts from 2024 to 2025. |
+| Q3 Which lenders approve people like me? | First version: `q3_lenders_by_segment.csv`, top 10 lenders per DTI × income group (50+ apps). The website uses the lists from `analysis/lenders.py` instead (below). Most big lenders approve 85–97%; manufactured-home lenders are far lower (21st Mortgage 29%, Vanderbilt 31%, Triad 45%). |
+| Q4 Change since 2022? | National home-purchase denial rate 11.4% (2021) → 13.3% (2022) → 14.5% (2023) → 13.9% (2024) → 13.4% (2025). Our own Spark numbers on raw data: 14.46% / 13.94%, about 0.5 pt higher than the API line. The reason: `fetch_state_trends.py` adds up per-state calls, which leaves out applications with no state listed. The API's nationwide endpoint gives 14.45% (2024) and 13.94% (2025), matching our Spark numbers, so the national line should be re-pulled from the nationwide endpoint. Some MO/KY counties rose 10–16 pts from 2024 to 2025. |
+
+**Q3 lender lists for the website (`analysis/lenders.py`, cluster).** The first Q3 table listed a lender twice
+when it changed names (Lennar), mixed manufactured-home lenders into everyone's lists, ranked builder-owned lenders
+next to regular ones, and had no per-state lists. The new script fixes all four:
+
+- **One row per lender:** grouped by LEI, with the name from the lender's latest year.
+- **State lists:** state × DTI range × home type (site-built or manufactured), lenders with 20+ applications.
+  **National lists:** DTI range × income band × home type, 50+ applications. The website uses the state list
+  when it has 3+ lenders, otherwise the national one.
+- **Ranking:** a smoothed approval rate, (approved + 20 × list rate) ÷ (apps + 20), so small lenders get pulled
+  toward the list's rate. In a list where 90% get approved, 30 of 30 scores 96.0% and 970 of 1,000 scores 96.9%,
+  so the bigger lender ranks first. Top 10 per list.
+- **Builder-owned lenders** (15, by LEI: PulteGroup, NVR, Toll Brothers, KB Home, M/I Homes, D.R. Horton, Lennar,
+  DSLD, Taylor Morrison, Mattamy, Century Communities, Dream Finders, Hovnanian, Ashton Woods, Clayton Homes'
+  Vanderbilt) get their own top 10 in each list. They mostly lend on homes their builder sells, so they approve
+  close to 100%.
+- **Output:** `results/analysis/lenders_state.csv` (721 lists, 4,093 rows) and `lenders_national.csv` (84 lists,
+  827 rows).
 
 ## Step 5 — Approval model (Spark MLlib) ✅
 
@@ -138,6 +159,28 @@ tables + website files in `results/model/`.
   `results/model/county_rate.csv` (3,160 counties). Example: $100k income, $300k loan, DTI 36–43%, 20% down,
   Harris County TX → 94.7%; same with DTI > 60% → 16.9%.
 
+## Step 6: MongoDB ✅
+
+`db/load_mongo.py` (laptop) loads everything the website needs into **MongoDB Atlas** (free cluster `Cluster0`,
+database `mortgage_odds`). It drops and reloads the collections, so it's safe to run again.
+
+| Collection | Documents | What's in it |
+|---|---:|---|
+| `model` | 1 | `lr_website.json`: intercept, 71 coefficients, reference levels, overall rate. `_id` is `"lr"`. |
+| `counties` | 3,222 | Every county in the 2026 Census Gazetteer file, with its name, state and 2024 approval rate from `county_rate.csv`. 3,157 have their own rate; the rest use the overall rate, same as `train_model.py`. Indexed on `state_code` for the dropdowns. |
+| `lenders_state` | 721 | One document per state × DTI range × home type, with its lenders inside. `_id` like `"NJ\|36-43%\|0"`. |
+| `lenders_national` | 84 | One document per DTI range × income band × home type. `_id` like `"36-43%\|$75-100k\|0"`. |
+
+- The loader drops lenders whose approval rate is below their list's average (TRIAD at 3.98% in a list where
+  11.66% get approved), so a list never suggests a below-average lender. After that, 257 of the 376 site-built
+  state lists still have 3+ lenders; the other 119 fall back to the national list.
+- 3 codes in `county_rate.csv` have no Census name: Guam (66010) and the U.S. Virgin Islands (78010, 78030).
+  The Census file leaves out the island areas, so the site can't list them.
+- `db/check_mongo.py` runs the website's lookups in Python and checks the model math: Harris County TX at 40% DTI
+  gives 94.7%, at 65% DTI 16.9%, Mercer County NJ (FHA, 46% DTI) 93.9%. Full example: a $300k loan at 6.5% for 30
+  years is $1,896 a month; with $500 taxes and insurance and $1,000 other debts on a $100k income, DTI is 40.8%
+  and the chance is 94.7%. The website's API should give the same numbers.
+
 ---
 
 ## What we've learned so far (early findings)
@@ -152,25 +195,28 @@ tables + website files in `results/model/`.
 
 ---
 
-## Open decisions for the team
+## Decisions we made (these were open before)
 
-1. **Missing DTI / LTV rows.** Rows where these are missing have only ~47–52% approval (lenders skip them when
-   denying early). Website users always type values in, so a model would learn a pattern it can never use.
-   *Proposal:* train the model on rows with DTI and LTV filled in; mention it in the report.
-2. **Manufactured homes.** Should the website/model exclude them (or ask "manufactured home? yes/no")? Otherwise those
-   lenders distort "lenders that approve people like you". The `derived_dwelling_category` column is still in raw data —
-   would need adding to the clean script.
-3. **Website inputs.** The model uses loan type (FHA/conventional/VA) and loan-to-value, so the form should also ask
-   for **loan type** and **home price / down payment**, not only county, income, debts, loan amount.
-4. **How the website gets predictions.** Simplest: store logistic-regression coefficients in MongoDB and compute the
-   score in a Next.js API route. Alternative: precompute a grid of predictions.
-5. **Lender ranking:** require a minimum number of applications (e.g. 50+) before showing a lender.
+1. **Missing DTI / LTV rows.** Rows where these are missing have only ~47–52% approval, and website users always
+   type values in. The model trains only on rows with DTI and LTV filled in (step 5). Mention it in the report.
+2. **Manufactured homes.** Kept. The model has a `manufactured` input, the lender lists keep manufactured homes
+   separate, and the form needs to ask "manufactured home? yes/no".
+3. **Website inputs.** The model needs county, income, loan amount, home price (for LTV), loan type and
+   manufactured yes/no. DTI comes from the user's other monthly debts plus the estimated mortgage payment
+   (loan, interest rate, loan length, monthly taxes + insurance), the way `db/check_mongo.py` does it.
+4. **How the website gets predictions.** The logistic regression formula is stored in MongoDB (`model`) and a
+   Next.js API route computes the score. `db/check_mongo.py` has the same math in Python to test against.
+5. **Lender ranking.** 20+ applications for a state list, 50+ for a national list, smoothed score, top 10, and
+   lenders below the list's average approval are dropped.
 
-## Next steps & suggested split
+## Who's doing what
 
-| Who | Next task |
+| Who | Done / doing |
 |---|---|
-| Person C | Step 7 — Next.js form + results page using mock data now; MongoDB Atlas setup (step 6) |
+| Kavish | Steps 1–5: download, cleaning + sample, MapReduce, analysis + charts, model |
+| Shahir | Q3 lender lists (`analysis/lenders.py`) and step 6 MongoDB (`db/`) |
+| Atheer | Step 7 website: Next.js form and results page, connecting it to MongoDB, and that part of the demo |
+| Still to split | Q4 nationwide re-pull, report sections, demo order |
 
 ---
 
@@ -188,6 +234,12 @@ cd ~/mapreduce && hadoop jar /usr/lib/hadoop/hadoop-streaming.jar \
 cd ~/analysis && nohup spark-submit --deploy-mode client analysis.py > ~/analysis_log.txt 2>&1 &
 # step 5
 cd ~/model && nohup spark-submit --deploy-mode client train_model.py > ~/model_log.txt 2>&1 &
+# Q3 lender lists -> hmda/lenders/ in your HDFS home, then one CSV each to copy into results/analysis/
+cd ~/analysis && spark-submit --deploy-mode client lenders.py
+rm -f lenders_state.csv lenders_national.csv .lenders_state.csv.crc .lenders_national.csv.crc
+hdfs dfs -getmerge hmda/lenders/lenders_state lenders_state.csv
+hdfs dfs -getmerge hmda/lenders/lenders_national lenders_national.csv
+# step 6 runs on a laptop: see "Running it yourself" in the README
 ```
 
 **Cluster tips**
