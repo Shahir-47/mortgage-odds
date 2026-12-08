@@ -181,6 +181,23 @@ database `mortgage_odds`). It drops and reloads the collections, so it's safe to
   years is $1,896 a month; with $500 taxes and insurance and $1,000 other debts on a $100k income, DTI is 40.8%
   and the chance is 94.7%. The website's API should give the same numbers.
 
+## Step 7: Website (Atheer) ⬜
+
+What the site needs to do, using the data from step 6:
+
+- **The user enters:** state and county, yearly income, monthly debt payments (car, student loans, cards; not
+  rent), loan amount, home price, interest rate, monthly property tax + insurance, loan type (conventional, FHA,
+  VA, USDA) and whether it's a manufactured home. Loan length can default to 30 years.
+- **The site shows:** their chance of approval from the step 5 model, the numbers behind it (monthly payment,
+  DTI, LTV), and the lenders that approve people like them. That's the state list for their DTI range and home
+  type, or the national list for their DTI range and income band when the state list has fewer than 3 lenders.
+  Builder lenders go in their own section.
+- **The math:** `db/check_mongo.py` does all of it in Python: the DTI and LTV ranges, the monthly payment,
+  DTI = (other debts + housing payment) ÷ monthly income, the model formula and the lender lookup. A correct site
+  gives the same answers: Harris County TX at 40% DTI 94.7%, at 65% DTI 16.9%, Mercer County NJ (FHA, 46% DTI) 93.9%.
+- **The data:** MongoDB Atlas, database `mortgage_odds`, with a read-only login from Shahir. The collections and
+  document ids are in step 6.
+
 ---
 
 ## What we've learned so far (early findings)

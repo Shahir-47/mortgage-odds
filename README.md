@@ -45,7 +45,7 @@ flowchart LR
 | 4 | Answer our 4 research questions + charts | Spark SQL, HMDA API, Plotly | [`analysis/`](analysis/) | ✅ |
 | 5 | Approval model (logistic regression + random forest) | Spark MLlib | [`model/train_model.py`](model/train_model.py) | ✅ |
 | 6 | Load the model, county rates and lender lists into MongoDB | MongoDB Atlas, pymongo | [`db/`](db/) | ✅ |
-| 7 | Website: approval odds + lender suggestions | Next.js | | ⬜ in progress (Atheer) |
+| 7 | Website: approval odds + lender suggestions | Next.js | | ⬜ in progress (Atheer), plan in [PROGRESS.md](PROGRESS.md) step 7 |
 | 8 | Report + demo | | | ⬜ |
 
 ## The data
