@@ -8,6 +8,11 @@ It does NOT apply our other step-2 filters (owner-occupied, first lien, ...), so
 rates are for ALL home-purchase decisions. analysis.py checks the 2024/2025 numbers
 against our raw HDFS data using exactly this definition.
 
+The national numbers come from the API's nationwide endpoint (rows with state_code US).
+Adding up the states leaves out applications with no state listed (about 1% of them,
+and about two thirds of those were denied), which made the national rate 0.3 to 0.6
+points too low.
+
 Run anywhere with internet (laptop or cluster):
     python fetch_state_trends.py            -> results/analysis/q4_state_trend_api.csv
 """
@@ -20,6 +25,7 @@ import time
 import urllib.request
 
 API = "https://ffiec.cfpb.gov/v2/data-browser-api/view/aggregations"
+NATIONWIDE_API = "https://ffiec.cfpb.gov/v2/data-browser-api/view/nationwide/aggregations"
 YEARS = [2021, 2022, 2023, 2024, 2025]
 STATES = ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO "
           "MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR").split()
@@ -30,7 +36,10 @@ os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
 
 def fetch(state, year, tries=4):
-    url = "%s?states=%s&years=%d&actions_taken=1,2,3&loan_purposes=1" % (API, state, year)
+    if state == "US":                                # the whole country, incl. applications with no state
+        url = "%s?years=%d&actions_taken=1,2,3&loan_purposes=1" % (NATIONWIDE_API, year)
+    else:
+        url = "%s?states=%s&years=%d&actions_taken=1,2,3&loan_purposes=1" % (API, state, year)
     req = urllib.request.Request(url)               # default headers (custom ones got 403)
     for attempt in range(tries):
         try:
@@ -48,7 +57,7 @@ def fetch(state, year, tries=4):
 
 rows = []
 for year in YEARS:
-    for st in STATES:
+    for st in STATES + ["US"]:
         counts = {a["actions_taken"]: a["count"] for a in fetch(st, year)}
         originated, approved_na, denied = counts.get("1", 0), counts.get("2", 0), counts.get("3", 0)
         decided = originated + approved_na + denied
@@ -56,10 +65,9 @@ for year in YEARS:
                      "approved": originated + approved_na, "denied": denied,
                      "denial_rate": round(denied / decided, 4) if decided else None})
         time.sleep(0.15)                             # be polite to the public API
-    nat = [r for r in rows if r["year"] == year]
-    d = sum(r["decided"] for r in nat)
-    print("%d: %s decided home-purchase applications, national denial rate %.1f%%"
-          % (year, format(d, ","), 100.0 * sum(r["denied"] for r in nat) / d), flush=True)
+    us = rows[-1]                                    # the nationwide row for this year
+    print("%d: %s decided home-purchase applications, national denial rate %.2f%%"
+          % (year, format(us["decided"], ","), 100.0 * us["denied"] / us["decided"]), flush=True)
 
 with open(out_path, "w", newline="") as f:
     w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))

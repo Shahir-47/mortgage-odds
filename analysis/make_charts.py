@@ -172,10 +172,16 @@ seg = load("q3_lenders_by_segment")
 rows = load("q4_state_trend_api")
 if rows:
     years = sorted({int(r["year"]) for r in rows})
+    # national line = the nationwide rows (state_code US). Adding up the states would leave out
+    # applications with no state listed. An older CSV without US rows falls back to the sum.
+    us = {int(r["year"]): r for r in rows if r["state_code"] == "US"}
     nat = []
     for y in years:
-        yr = [r for r in rows if int(r["year"]) == y]
-        nat.append(100.0 * sum(int(r["denied"]) for r in yr) / sum(int(r["decided"]) for r in yr))
+        if y in us:
+            nat.append(100.0 * int(us[y]["denied"]) / int(us[y]["decided"]))
+        else:
+            yr = [r for r in rows if int(r["year"]) == y and r["state_code"] != "US"]
+            nat.append(100.0 * sum(int(r["denied"]) for r in yr) / sum(int(r["decided"]) for r in yr))
     traces = [{"type": "scatter", "mode": "lines+markers+text", "x": years, "y": nat, "name": "HMDA API",
                "line": {"color": BLUE, "width": 2}, "marker": {"size": 9, "color": BLUE},
                "text": ["%.1f%%" % v for v in nat], "textposition": "top center",
@@ -188,7 +194,7 @@ if rows:
                        "hovertemplate": "%{x}: %{y:.2f}% denied<extra>our raw data</extra>"})
     charts.append(("Q4", "National denial rate for home-purchase applications, 2021-2025",
                    "Denials rose after mortgage rates jumped in 2022, peaked in 2023, and eased in 2024-2025. "
-                   "Orange rings = the same number computed by Spark from our own raw files (about 0.5 points higher, same downward trend).",
+                   "Orange rings = the same number computed by Spark from our own raw 2024 and 2025 files.",
                    traces,
                    base_layout(xaxis={"title": "Year", "dtick": 1, "gridcolor": "#e8e7e3"},
                                yaxis={"title": "Denied (% of decided)", "gridcolor": "#e8e7e3",
@@ -196,7 +202,7 @@ if rows:
                                legend={"orientation": "h", "y": -0.2})))
 
     by = {(r["state_code"], int(r["year"])): fnum(r["denial_rate"]) for r in rows}
-    states = sorted({r["state_code"] for r in rows if r["state_code"] != "PR"})
+    states = sorted({r["state_code"] for r in rows if r["state_code"] not in ("PR", "US")})
     first, last = years[0], years[-1]
     change = [100 * (by[(s, last)] - by[(s, first)]) for s in states]
     m = max(abs(c) for c in change)

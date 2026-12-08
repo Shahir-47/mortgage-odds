@@ -167,12 +167,16 @@ The run command (in the README) is:
 
 **Job:** get 2021–2025 data we don't have files for, using the public HMDA Data Browser API.
 
-- Line 33: builds a web address such as `...aggregations?states=NY&years=2023&actions_taken=1,2,3&loan_purposes=1`.
-  The API allows only 2 filters, and it would add several states together, so we ask once per state.
-- Lines 32–46: `fetch` downloads it, un-gzips it if needed, reads the JSON, and retries up to 4 times on errors.
-- Lines 49–62: for every year × state, approved = codes 1 + 2, denied = code 3, denial rate = denied ÷ decided.
-  Prints the national rate per year and waits 0.15 seconds between calls to be polite to the API.
-- Lines 64–68: writes `results/analysis/q4_state_trend_api.csv` (260 rows = 5 years × 52).
+- Lines 39–42: builds a web address such as `...aggregations?states=NY&years=2023&actions_taken=1,2,3&loan_purposes=1`.
+  The API allows only 2 filters, and it would add several states together, so we ask once per state. For the
+  national number (`US`) it asks the **nationwide** endpoint instead. Adding up the states leaves out
+  applications with no state listed (about 1% of them, two thirds denied), which made our first national line
+  0.3 to 0.6 points too low.
+- Lines 38–55: `fetch` downloads it, un-gzips it if needed, reads the JSON, and retries up to 4 times on errors.
+- Lines 58–70: for every year × state, plus `US`: approved = codes 1 + 2, denied = code 3, denial rate =
+  denied ÷ decided. Prints the national rate per year and waits 0.15 seconds between calls to be polite to the API.
+- Lines 72–76: writes `results/analysis/q4_state_trend_api.csv` (265 rows = 5 years × the 50 states, DC,
+  Puerto Rico and `US`).
 
 ### Step 4c: `analysis/make_charts.py` (plain Python, runs on the laptop)
 
@@ -181,10 +185,10 @@ The run command (in the README) is:
 - Lines 26–44: helpers. `load` reads a CSV (skips it if missing), `label` removes the `1:` sort prefix,
   and `fnum` converts text to a number.
 - Lines 50–76: `base_layout` sets shared chart styling; `bar_chart` makes one bar chart from a band table.
-- Lines 79–230: one block per chart. Each adds (question, title, caption, chart data, layout) to the
+- Lines 79–236: one block per chart. Each adds (question, title, caption, chart data, layout) to the
   `charts` list. The chart types are bars, a state map, a county map (using a county-shapes file), a heatmap,
-  a horizontal bar chart, a scatter plot, a line chart and change maps.
-- Lines 233–279: writes the HTML page. Each chart is a `<div>`, and the page loads **Plotly.js** (a charting
+  a horizontal bar chart, a scatter plot, a line chart and change maps. The Q4 national line uses the `US` rows.
+- Lines 239–285: writes the HTML page. Each chart is a `<div>`, and the page loads **Plotly.js** (a charting
   library that runs in the browser) and draws each chart with `Plotly.newPlot(...)`.
 
 No packages need to be installed: Python only writes text; the browser does the drawing.
@@ -362,6 +366,7 @@ applications for a state list and 50+ for a national one, and the loader drops a
 Lenders owned by home builders (Lennar, D.R. Horton, Pulte…) mostly lend to people buying that builder's homes, so they
 approve almost everyone. Ranked with regular lenders, they would push the lenders most buyers can actually use off the list.
 
-**Why don't the Q4 API numbers match our Spark numbers?**
-`fetch_state_trends.py` adds up one API call per state, which leaves out applications with no state listed. The API's
-nationwide numbers (14.45% for 2024, 13.94% for 2025) match our Spark numbers on the raw files (14.46% and 13.94%).
+**Why did the first Q4 line differ from our Spark numbers?**
+It added up one API call per state, which left out applications with no state listed (about 1% each year, about two
+thirds of them denied), so it came out 0.3 to 0.6 points low. The script now asks the API's nationwide endpoint, and
+it matches Spark: 14.45% vs 14.46% for 2024, 13.94% vs 13.94% for 2025.

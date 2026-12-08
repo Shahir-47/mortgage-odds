@@ -103,8 +103,8 @@ Hadoop streaming job: `mapper.py` emits `county|year|code` and `lender|year|lei|
 
 - `analysis/analysis.py` (cluster, `spark-submit --deploy-mode client`): 13 tables → HDFS `hmda/analysis/`,
   copied to `results/analysis/*.csv`. Printed output: `results/step4_analysis_output.txt`.
-- `analysis/fetch_state_trends.py` (laptop): 2021–2025 denial rate per state from the public HMDA Data Browser API
-  → `results/analysis/q4_state_trend_api.csv`.
+- `analysis/fetch_state_trends.py` (laptop): 2021–2025 denial rate per state from the public HMDA Data Browser API,
+  plus the nationwide rate (rows with state `US`) → `results/analysis/q4_state_trend_api.csv`.
 - `analysis/make_charts.py` (laptop, no installs needed) → **`results/analysis/charts.html`** (14 interactive Plotly charts;
   open in a browser, camera icon saves a PNG for the report/slides).
 
@@ -113,7 +113,7 @@ Hadoop streaming job: `mapper.py` emits `county|year|code` and `lender|year|lei|
 | Q1 What affects approval? | Income <$50k: 59% approved vs ~94% at $150k+. DTI >60%: 12%. Loans <$150k: 63%. Loan ≥5x income: 62%. VA 92% vs conventional 84%. Lowest states MS 72%, LA 74%, KY 78%; lowest counties mostly rural Kentucky. |
 | Q2 What matters most? | DTI. Above 60% DTI approval is <25% at every LTV; LTV matters mainly above 100%. Denial reasons: DTI 39%, **credit history 36%** (not in HMDA → limit of our model), cash 16%. |
 | Q3 Which lenders approve people like me? | First version: `q3_lenders_by_segment.csv`, top 10 lenders per DTI × income group (50+ apps). The website uses the lists from `analysis/lenders.py` instead (below). Most big lenders approve 85–97%; manufactured-home lenders are far lower (21st Mortgage 29%, Vanderbilt 31%, Triad 45%). |
-| Q4 Change since 2022? | National home-purchase denial rate 11.4% (2021) → 13.3% (2022) → 14.5% (2023) → 13.9% (2024) → 13.4% (2025). Our own Spark numbers on raw data: 14.46% / 13.94%, about 0.5 pt higher than the API line. The reason: `fetch_state_trends.py` adds up per-state calls, which leaves out applications with no state listed. The API's nationwide endpoint gives 14.45% (2024) and 13.94% (2025), matching our Spark numbers, so the national line should be re-pulled from the nationwide endpoint. Some MO/KY counties rose 10–16 pts from 2024 to 2025. |
+| Q4 Change since 2022? | National home-purchase denial rate 11.7% (2021) → 13.5% (2022) → 15.0% (2023) → 14.4% (2024) → 13.9% (2025), from the API's nationwide endpoint. Our own Spark numbers on raw data: 14.46% / 13.94%, a match. The first version added up the states, which left out the ~1% of applications with no state listed (about two thirds of them denied), so it was 0.3 to 0.6 pts too low. Some MO/KY counties rose 10–16 pts from 2024 to 2025. |
 
 **Q3 lender lists for the website (`analysis/lenders.py`, cluster).** The first Q3 table listed a lender twice
 when it changed names (Lennar), mixed manufactured-home lenders into everyone's lists, ranked builder-owned lenders
@@ -214,9 +214,9 @@ database `mortgage_odds`). It drops and reloads the collections, so it's safe to
 | Who | Done / doing |
 |---|---|
 | Kavish | Steps 1–5: download, cleaning + sample, MapReduce, analysis + charts, model |
-| Shahir | Q3 lender lists (`analysis/lenders.py`) and step 6 MongoDB (`db/`) |
+| Shahir | Q3 lender lists (`analysis/lenders.py`), step 6 MongoDB (`db/`), and the Q4 nationwide fix |
 | Atheer | Step 7 website: Next.js form and results page, connecting it to MongoDB, and that part of the demo |
-| Still to split | Q4 nationwide re-pull, report sections, demo order |
+| Still to split | Report sections, demo order |
 
 ---
 
