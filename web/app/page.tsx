@@ -1,0 +1,96 @@
+"use client";
+
+import { useState } from "react";
+
+const numberFields = [
+  { name: "income", label: "Annual income ($)", min: 1 },
+  { name: "debts", label: "Monthly debt payments ($)", min: 0 },
+  { name: "loan", label: "Loan amount ($)", min: 1 },
+  { name: "homePrice", label: "Home price ($)", min: 1 },
+  { name: "interestRate", label: "Annual interest rate (%)", min: 0 },
+  { name: "taxesInsurance", label: "Monthly property tax and insurance ($)", min: 0 },
+  { name: "term", label: "Loan term (years)", min: 1, defaultValue: 30, step: 1 },
+];
+
+const fieldStyle =
+  "mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-950";
+
+export default function Home() {
+  const [status, setStatus] = useState("");
+
+  return (
+    <main className="min-h-screen bg-slate-100 px-4 py-12 text-slate-950">
+      <div className="mx-auto max-w-3xl">
+        <h1 className="text-4xl font-bold tracking-tight">Mortgage Odds</h1>
+        <p className="mt-3 text-slate-600">
+          Enter your income, monthly debts, and home loan details.
+        </p>
+
+        <form
+          className="mt-8 grid gap-5 rounded-2xl bg-white p-6 shadow-sm sm:grid-cols-2"
+          onChange={() => setStatus("")}
+          onSubmit={(event) => {
+            event.preventDefault();
+            setStatus("Form validated. Approval estimates will be available once the model is connected.");
+          }}
+        >
+          <label className="text-sm font-medium">
+            State
+            <select name="state" className={fieldStyle} required>
+              <option value="TX">Texas</option>
+            </select>
+          </label>
+
+          <label className="text-sm font-medium">
+            County
+            <select name="county" className={fieldStyle} required>
+              <option value="48201">Harris County</option>
+            </select>
+          </label>
+
+          {numberFields.map(({ name, label, min, defaultValue, step }) => (
+            <label key={name} className="text-sm font-medium">
+              {label}
+              <input
+                className={fieldStyle}
+                name={name}
+                type="number"
+                min={min}
+                step={step ?? 0.01}
+                defaultValue={defaultValue}
+                required
+              />
+            </label>
+          ))}
+
+          <label className="text-sm font-medium">
+            Loan type
+            <select name="loanType" className={fieldStyle}>
+              <option value="1">Conventional</option>
+              <option value="2">FHA</option>
+              <option value="3">VA</option>
+              <option value="4">USDA</option>
+            </select>
+          </label>
+
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" name="manufactured" />
+            Manufactured home
+          </label>
+
+          <div className="sm:col-span-2">
+            <button
+              type="submit"
+              className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800"
+            >
+              Check inputs
+            </button>
+            <p role="status" className="mt-3 text-sm text-slate-600">
+              {status}
+            </p>
+          </div>
+        </form>
+      </div>
+    </main>
+  );
+}
