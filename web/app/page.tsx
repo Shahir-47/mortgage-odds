@@ -58,7 +58,7 @@ useEffect(() => {
         <form
           className="mt-8 grid gap-5 rounded-2xl bg-white p-6 shadow-sm sm:grid-cols-2"
           onChange={() => setStatus("")}
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
 
             const fields = new FormData(event.currentTarget);
@@ -85,11 +85,40 @@ useEffect(() => {
               currency: "USD",
             });
 
-            setStatus(
+            const summary =
               `Monthly loan payment: ${dollars.format(loanPayment)} · ` +
               `Total monthly housing cost: ${dollars.format(housingPayment)} · ` +
-              `DTI: ${dti.toFixed(1)}% · LTV: ${ltv.toFixed(1)}%`
-            );
+              `DTI: ${dti.toFixed(1)}% · LTV: ${ltv.toFixed(1)}%`;
+
+            setStatus(`${summary} · Calculating approval estimate...`);
+
+            try {
+              const response = await fetch("/api/estimate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  county: fields.get("county"),
+                  income,
+                  loan,
+                  dti,
+                  ltv,
+                  loanType: fields.get("loanType"),
+                  manufactured: fields.has("manufactured"),
+                }),
+              });
+
+              const result = await response.json();
+
+              if (!response.ok) {
+                setStatus(`${summary} · ${result.error || "Could not calculate the estimate."}`);
+              } else {
+                setStatus(
+                  `${summary} · Estimated approval: ${result.approvalPct.toFixed(1)}%`
+                );
+              }
+            } catch {
+              setStatus(`${summary} · Could not load the approval estimate. Try again.`);
+            }
           }}
         >
           <label className="text-sm font-medium">
@@ -161,7 +190,7 @@ useEffect(() => {
               type="submit"
               className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800"
             >
-              Check inputs
+              Estimate approval
             </button>
             <p role="status" className="mt-3 text-sm text-slate-600">
               {status}
