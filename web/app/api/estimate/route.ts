@@ -1,6 +1,5 @@
 import { MongoClient } from "mongodb";
-import { estimateApproval } from "../../approval";
-
+import { estimateApproval, getDtiBucket } from "../../approval";
 type Model = {
   _id: string;
   intercept: number;
@@ -65,7 +64,50 @@ export async function POST(request: Request) {
       countyRate: county.county_rate,
     });
 
-    return Response.json({ approvalPct });
+    const dtiBucket = getDtiBucket(input.dti);
+    const homeType = input.manufactured ? "1" : "0";
+    const stateKey = `${county.state_code}|${dtiBucket}|${homeType}`;
+
+    type Lender = {
+    name: string;
+    approval_pct: number;
+    apps: number;
+    builder?: string;
+    };
+
+    type LenderSegment = {
+    _id: string;
+    lenders: Lender[];
+    builder_lenders: Lender[];
+    };
+
+    let segment = await db
+    .collection<LenderSegment>("lenders_state")
+    .findOne({ _id: stateKey });
+    let lenderSource = "state";
+
+    if (!segment || segment.lenders.length < 3) {
+    const incomeBand =
+        input.income < 50_000 ? "<$50k" :
+        input.income < 75_000 ? "$50-75k" :
+        input.income < 100_000 ? "$75-100k" :
+        input.income < 150_000 ? "$100-150k" :
+        input.income < 250_000 ? "$150-250k" : "$250k+";
+
+    const nationalKey = `${dtiBucket}|${incomeBand}|${homeType}`;
+
+    segment = await db
+        .collection<LenderSegment>("lenders_national")
+        .findOne({ _id: nationalKey });
+    lenderSource = "national";
+    }
+
+    return Response.json({
+    approvalPct,
+    lenderSource: segment ? lenderSource : null,
+    lenders: segment?.lenders ?? [],
+    builderLenders: segment?.builder_lenders ?? [],
+    });
   } catch {
     return Response.json({ error: "Could not calculate the estimate." }, { status: 502 });
   }

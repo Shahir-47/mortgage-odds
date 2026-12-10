@@ -17,6 +17,16 @@ const fieldStyle =
 
 export default function Home() {
   const [status, setStatus] = useState("");
+  const [lenderResults, setLenderResults] = useState<{
+  source: "state" | "national" | null;
+  lenders: { name: string; approval_pct: number; apps: number }[];
+  builderLenders: {
+    name: string;
+    approval_pct: number;
+    apps: number;
+    builder?: string;
+  }[];
+} | null>(null);
   const [state, setState] = useState("TX");
   const [countyData, setCountyData] = useState<{
   options: { code: string; name: string }[];
@@ -57,7 +67,10 @@ useEffect(() => {
 
         <form
           className="mt-8 grid gap-5 rounded-2xl bg-white p-6 shadow-sm sm:grid-cols-2"
-          onChange={() => setStatus("")}
+          onChange={() => {
+            setStatus("");
+            setLenderResults(null);
+          }}
           onSubmit={async (event) => {
             event.preventDefault();
 
@@ -112,6 +125,11 @@ useEffect(() => {
               if (!response.ok) {
                 setStatus(`${summary} · ${result.error || "Could not calculate the estimate."}`);
               } else {
+                setLenderResults({
+                  source: result.lenderSource,
+                  lenders: result.lenders,
+                  builderLenders: result.builderLenders,
+                });
                 setStatus(
                   `${summary} · Estimated approval: ${result.approvalPct.toFixed(1)}%`
                 );
@@ -197,6 +215,48 @@ useEffect(() => {
             </p>
           </div>
         </form>
+        {lenderResults && (
+          <section className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-semibold">Historical lender approval rates</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              The model estimate is based on historical applications and does not include credit scores.
+            </p>
+
+            {lenderResults.source && (
+              <p className="mt-2 text-sm text-slate-600">
+                {lenderResults.source === "state" ? "State comparison" : "National comparison"}
+              </p>
+            )}
+
+            {lenderResults.lenders.length === 0 ? (
+              <p className="mt-4">No ranked lenders are available for this group.</p>
+            ) : (
+              <ol className="mt-4 list-decimal space-y-2 pl-5">
+                {lenderResults.lenders.map((lender, index) => (
+                  <li key={`${lender.name}-${index}`}>
+                    {lender.name} · {lender.approval_pct.toFixed(1)}% approved ·{" "}
+                    {lender.apps.toLocaleString("en-US")} applications
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            {lenderResults.builderLenders.length > 0 && (
+              <>
+                <h3 className="mt-6 font-semibold">Builder-affiliated lenders</h3>
+                <ul className="mt-2 list-disc space-y-2 pl-5">
+                  {lenderResults.builderLenders.map((lender, index) => (
+                    <li key={`${lender.name}-${index}`}>
+                      {lender.name}{lender.builder ? ` (${lender.builder})` : ""} ·{" "}
+                      {lender.approval_pct.toFixed(1)}% approved ·{" "}
+                      {lender.apps.toLocaleString("en-US")} applications
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        )}
       </div>
     </main>
   );
