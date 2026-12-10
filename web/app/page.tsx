@@ -17,6 +17,7 @@ const fieldStyle =
 
 export default function Home() {
   const [status, setStatus] = useState("");
+  const [state, setState] = useState("TX");
   const [countyData, setCountyData] = useState<{
   options: { code: string; name: string }[];
   error: string;
@@ -27,7 +28,7 @@ useEffect(() => {
 
   async function loadCounties() {
     try {
-      const response = await fetch("/api/counties?state=TX", {
+      const response = await fetch(`/api/counties?state=${state}`, {
         signal: controller.signal,
       });
 
@@ -44,7 +45,7 @@ useEffect(() => {
 
   void loadCounties();
   return () => controller.abort();
-}, []);
+}, [state]);
 
   return (
     <main className="min-h-screen bg-slate-100 px-4 py-12 text-slate-950">
@@ -64,14 +65,25 @@ useEffect(() => {
         >
           <label className="text-sm font-medium">
             State
-            <select name="state" className={fieldStyle} required>
+            <select
+              name="state"
+              className={fieldStyle}
+              value={state}
+              onChange={(event) => {
+                setCountyData(null);
+                setState(event.target.value);
+              }}
+              required
+            >
               <option value="TX">Texas</option>
+              <option value="NJ">New Jersey</option>
+              <option value="NY">New York</option>
             </select>
           </label>
 
           <label className="text-sm font-medium">
           County
-          <select name="county" className={fieldStyle} defaultValue="" required>
+          <select key={state} name="county" className={fieldStyle} defaultValue="" required>
             <option value="" disabled>
               {countyData === null
                 ? "Loading counties..."
