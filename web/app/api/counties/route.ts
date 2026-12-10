@@ -8,7 +8,7 @@ const client = uri
 export async function GET(request: Request) {
   const state = new URL(request.url).searchParams.get("state")?.toUpperCase();
 
-  if (!state || !/^[A-Z]{2}$/.test(state)) {
+  if (state && !/^[A-Z]{2}$/.test(state)) {
     return Response.json({ error: "Provide a two-letter state code." }, { status: 400 });
   }
 
@@ -17,6 +17,14 @@ export async function GET(request: Request) {
   }
 
   try {
+    if (!state) {
+    const states = await client
+        .db("mortgage_odds")
+        .collection("counties")
+        .distinct<string>("state_code");
+
+    return Response.json(states.sort());
+    }
     const counties = await client
       .db("mortgage_odds")
       .collection<{ _id: string; name: string; state_code: string }>("counties")

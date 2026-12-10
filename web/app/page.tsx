@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { stateNames } from "./states";
 
 const numberFields = [
   { name: "income", label: "Annual income ($)", min: 1 },
@@ -28,10 +29,36 @@ export default function Home() {
   }[];
 } | null>(null);
   const [state, setState] = useState("TX");
+  const [stateCodes, setStateCodes] = useState<string[]>(["TX"]);
+  const [stateError, setStateError] = useState("");
   const [countyData, setCountyData] = useState<{
   options: { code: string; name: string }[];
   error: string;
 } | null>(null);
+
+useEffect(() => {
+  const controller = new AbortController();
+
+  async function loadStates() {
+    try {
+      const response = await fetch("/api/counties", {
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error("State lookup failed");
+
+      const codes: string[] = await response.json();
+      setStateCodes(codes);
+    } catch {
+      if (!controller.signal.aborted) {
+        setStateError("Could not load all states. Refresh to try again.");
+      }
+    }
+  }
+
+  void loadStates();
+  return () => controller.abort();
+}, []);
+
 
 useEffect(() => {
   const controller = new AbortController();
@@ -151,10 +178,17 @@ useEffect(() => {
               }}
               required
             >
-              <option value="TX">Texas</option>
-              <option value="NJ">New Jersey</option>
-              <option value="NY">New York</option>
+              {stateCodes.map((code) => (
+                <option key={code} value={code}>
+                  {stateNames[code] ?? code}
+                </option>
+              ))}
             </select>
+            {stateError && (
+              <span role="status" className="mt-2 block text-sm text-red-700">
+                {stateError}
+              </span>
+            )}
           </label>
 
           <label className="text-sm font-medium">
