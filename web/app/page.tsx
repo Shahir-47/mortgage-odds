@@ -60,7 +60,36 @@ useEffect(() => {
           onChange={() => setStatus("")}
           onSubmit={(event) => {
             event.preventDefault();
-            setStatus("Form validated. Approval estimates will be available once the model is connected.");
+
+            const fields = new FormData(event.currentTarget);
+            const income = Number(fields.get("income"));
+            const debts = Number(fields.get("debts"));
+            const loan = Number(fields.get("loan"));
+            const homePrice = Number(fields.get("homePrice"));
+            const annualRate = Number(fields.get("interestRate"));
+            const taxesInsurance = Number(fields.get("taxesInsurance"));
+            const years = Number(fields.get("term"));
+
+            const months = years * 12;
+            const monthlyRate = annualRate / 100 / 12;
+            const loanPayment = monthlyRate === 0
+              ? loan / months
+              : loan * monthlyRate / (1 - (1 + monthlyRate) ** -months);
+
+            const housingPayment = loanPayment + taxesInsurance;
+            const dti = ((debts + housingPayment) / (income / 12)) * 100;
+            const ltv = (loan / homePrice) * 100;
+
+            const dollars = new Intl.NumberFormat("en-US", {
+              style: "currency",
+              currency: "USD",
+            });
+
+            setStatus(
+              `Monthly loan payment: ${dollars.format(loanPayment)} · ` +
+              `Total monthly housing cost: ${dollars.format(housingPayment)} · ` +
+              `DTI: ${dti.toFixed(1)}% · LTV: ${ltv.toFixed(1)}%`
+            );
           }}
         >
           <label className="text-sm font-medium">
