@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const numberFields = [
   { name: "income", label: "Annual income ($)", min: 1 },
@@ -17,6 +17,34 @@ const fieldStyle =
 
 export default function Home() {
   const [status, setStatus] = useState("");
+  const [countyData, setCountyData] = useState<{
+  options: { code: string; name: string }[];
+  error: string;
+} | null>(null);
+
+useEffect(() => {
+  const controller = new AbortController();
+
+  async function loadCounties() {
+    try {
+      const response = await fetch("/api/counties?state=TX", {
+        signal: controller.signal,
+      });
+
+      if (!response.ok) throw new Error("County lookup failed");
+
+      const options = await response.json();
+      setCountyData({ options, error: "" });
+    } catch {
+      if (!controller.signal.aborted) {
+        setCountyData({ options: [], error: "Could not load counties. Refresh to try again." });
+      }
+    }
+  }
+
+  void loadCounties();
+  return () => controller.abort();
+}, []);
 
   return (
     <main className="min-h-screen bg-slate-100 px-4 py-12 text-slate-950">
@@ -42,11 +70,20 @@ export default function Home() {
           </label>
 
           <label className="text-sm font-medium">
-            County
-            <select name="county" className={fieldStyle} required>
-              <option value="48201">Harris County</option>
-            </select>
-          </label>
+          County
+          <select name="county" className={fieldStyle} defaultValue="" required>
+            <option value="" disabled>
+              {countyData === null
+                ? "Loading counties..."
+                : countyData.error || "Select a county"}
+            </option>
+            {countyData?.options.map((county) => (
+              <option key={county.code} value={county.code}>
+                {county.name}
+              </option>
+            ))}
+          </select>
+        </label>
 
           {numberFields.map(({ name, label, min, defaultValue, step }) => (
             <label key={name} className="text-sm font-medium">
