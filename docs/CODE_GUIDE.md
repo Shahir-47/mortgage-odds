@@ -56,6 +56,10 @@ Step 4  analysis/analysis.py           Spark SQL -> 13 result tables
 Step 5  model/train_model.py           sample -> 2 trained models + scores + website formula
 Step 6  db/load_mongo.py               model + counties + lender lists -> MongoDB Atlas
         db/check_mongo.py              runs the website's lookups against MongoDB
+Step 7  web/app/page.tsx               the form the visitor fills in + the results
+        web/app/api/counties/route.ts  MongoDB -> state and county dropdowns
+        web/app/api/estimate/route.ts  MongoDB -> approval chance + lender list
+        web/app/approval.ts            the model formula (same math as train_model.py)
 ```
 
 ---
@@ -311,6 +315,63 @@ lookups instead of running Spark.
 | 137–161 | Test cases: Harris County TX at 40% DTI 94.7%, at 65% DTI 16.9%, Mercer County NJ (FHA, 46% DTI) 93.9%; a full example from payment to DTI to chance; and three lender lists (New Jersey, Vermont falling back to the national list, a Texas manufactured home). |
 
 The website's API should do the same thing and give the same three numbers.
+
+---
+
+### Step 7: the website, `web/` (Next.js + TypeScript)
+
+**Job:** a page where someone types in their finances and sees their chance of approval and lenders to try.
+Next.js lets one project hold both the page (runs in the visitor's browser) and small **API routes** (run on the
+server). Only the server talks to MongoDB, so the database password never reaches the browser.
+
+**How a request flows:**
+1. The page loads and asks `/api/counties` for the list of states, then for the counties in the chosen state.
+2. The visitor fills in the form and presses **Estimate approval**.
+3. The page works out the monthly payment, DTI and LTV itself, then sends them to `/api/estimate`.
+4. The API looks up the model and the county in MongoDB, computes the chance, picks a lender list, and sends it back.
+
+**`web/app/page.tsx`** (the page the visitor sees)
+
+| Lines | What happens |
+|---|---|
+| 6–14 | The number boxes on the form: income, monthly debts, loan, home price, interest rate, taxes + insurance, loan length (default 30 years). |
+| 19–37 | `useState` holds what's on screen: the status line, lender results, chosen state, and the state and county lists. |
+| 39–61 | When the page opens, it asks `/api/counties` for every state in the database. |
+| 63–85 | Whenever the state changes, it asks `/api/counties?state=TX` (for example) for that state's counties. |
+| 101–122 | On submit: the standard mortgage payment formula, then **DTI = (other debts + loan payment + taxes/insurance) ÷ monthly income** and **LTV = loan ÷ home price**. HMDA's DTI includes the new mortgage, which is why the payment is added. |
+| 136–167 | Sends county, income, loan, DTI, LTV, loan type and manufactured yes/no to `/api/estimate` and shows the answer. |
+| 169–251 | The form itself: state and county dropdowns, the number boxes, loan type, manufactured-home checkbox, button. |
+| 252–292 | The results: the credit-score note from the proposal, "State comparison" or "National comparison", the ranked lenders with approval rate and number of applications, and builder-affiliated lenders in their own list. |
+
+**`web/app/api/counties/route.ts`**
+
+| Lines | What happens |
+|---|---|
+| 3–6 | Connects to MongoDB using `MONGODB_URI` from `web/.env.local` (never in git). |
+| 8–13 | Checks the state is two capital letters, so nothing strange gets sent to the database. |
+| 19–26 | No state given: returns every distinct `state_code` in `counties` (for the state dropdown). |
+| 27–37 | State given: returns that state's counties sorted by name, as `{code, name}`. |
+
+**`web/app/api/estimate/route.ts`**
+
+| Lines | What happens |
+|---|---|
+| 20–35 | Checks the input: a 5-digit county code, positive income and loan, a real DTI and LTV, loan type 1–4. Anything else gets a 400 error. |
+| 41–54 | Loads the model (`_id: "lr"`) and the county from MongoDB at the same time. Unknown county gives a 404. |
+| 56–65 | Calls `estimateApproval` (below) with the county's 2024 approval rate and its state. |
+| 67–103 | Lender list: first the state list for this DTI range and home type (`"TX\|36-43%\|0"`). If it has fewer than 3 lenders, the national list for this DTI range and income band (`"36-43%\|$75-100k\|0"`). Same rule as `db/check_mongo.py`. |
+| 105–110 | Sends back the chance, which list was used, and the lenders. |
+
+**`web/app/approval.ts`** (the model formula)
+
+| Lines | What happens |
+|---|---|
+| 17–25 | `getDtiBucket`: turns a DTI like 40.8 into `"36-43%"`, the same ranges as `clean_sample.py`. |
+| 27–33 | `getLtvBucket`: same for LTV (`"<=80%"`, `"80-90%"`, ...). |
+| 35–53 | `estimateApproval`: builds the same inputs as `train_model.py` (log income, log loan, loan-to-income capped at 10, manufactured, county rate, and a 1 for the visitor's DTI range, LTV range, loan type and state), adds up intercept + coefficient × input, and turns the score into a percentage with `100 / (1 + e^-score)`. A missing coefficient counts as 0, which is exactly what the reference levels (TX, 36–43%, ≤80%, conventional) mean. |
+
+The other files in `web/` (`layout.tsx`, `globals.css`, `package.json`, config files, `public/`) are the
+standard Next.js setup and styling.
 
 ---
 
