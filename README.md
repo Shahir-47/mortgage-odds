@@ -37,17 +37,6 @@ flowchart LR
     I --> J[Next.js website]
 ```
 
-| # | Step | Tool | Code | Status |
-|---|---|---|---|---|
-| 1 | Download the raw HMDA data into HDFS | Bash, HDFS | [`ingest/download_hmda.sh`](ingest/download_hmda.sh) | ✅ |
-| 2 | Clean it and take a 1M-row sample | PySpark | [`etl/clean_sample.py`](etl/clean_sample.py) | ✅ |
-| 3 | Count approvals by county and lender | Hadoop MapReduce (streaming) | [`mapreduce/`](mapreduce/) | ✅ |
-| 4 | Answer our 4 research questions + charts | Spark SQL, HMDA API, Plotly | [`analysis/`](analysis/) | ✅ |
-| 5 | Approval model (logistic regression + random forest) | Spark MLlib | [`model/train_model.py`](model/train_model.py) | ✅ |
-| 6 | Load the model, county rates and lender lists into MongoDB | MongoDB Atlas, pymongo | [`db/`](db/) | ✅ |
-| 7 | Website: approval odds + lender suggestions | Next.js, MongoDB driver | [`web/`](web/) | ✅ |
-| 8 | Report + demo | | | ⬜ |
-
 ## The data
 
 - **Where it comes from:** the FFIEC HMDA Snapshot National Loan-Level Dataset,
