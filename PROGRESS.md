@@ -1,12 +1,12 @@
 # Mortgage Odds — Progress so far
 
-*CS-GY 6513 Big Data · Shahir (ka4121), Atheer (asa8396), Kavish (kr3565) · updated 2026-12-11*
+*CS-GY 6513 Big Data · Shahir (ka4121), Atheer (asa8396), Kavish (kr3565) · updated 2026-12-11 (step 8)*
 
 **Goal:** use HMDA 2024–2025 mortgage data to (1) find what drives approval, (2) train a model that
 predicts approval, and (3) build a website that shows a user their chance of approval and which
 lenders approve people like them.
 
-**Status:** Steps 1–7 of 8 done (data download, cleaning + 1M sample, MapReduce, analysis + charts, ML model, MongoDB, website). Next is the report + demo.
+**Status:** Steps 1–7 done. Step 8: report, slides and speaking script are drafted (Kavish has the files); left to do is the demo, practice and submission (see step 8 below).
 
 ```
  1. Download raw data      ✅ done   ingest/download_hmda.sh
@@ -17,7 +17,7 @@ lenders approve people like them.
  5. MLlib model            ✅ done   model/train_model.py
  6. Load into MongoDB      ✅ done   db/load_mongo.py, db/check_mongo.py
  7. Next.js website        ✅ done   web/ (PR #6)
- 8. Report + demo          ⬜        demo in class the week of Dec 15
+ 8. Report + demo          🟡 ready  report, 5 slides and script drafted; demo in class the week of Dec 15
 ```
 
 ---
@@ -209,6 +209,29 @@ What the site needed to do (the plan we built it from):
 - **The data:** MongoDB Atlas, database `mortgage_odds`, with a read-only login from Shahir. The collections and
   document ids are in step 6.
 
+## Step 8: Report + demo 🟡
+
+The professor gives each team **20 minutes for the presentation, demo and questions**, so the deck is **5 slides**
+(about 11 minutes including the demo, leaving ~8 for questions).
+
+| File (Kavish's laptop, not in git) | What it is |
+|---|---|
+| `report/report.pdf` (+ `report.tex`, `figures/`) | 19-page LaTeX report covering every section in the professor's report guidelines |
+| `presentation/Mortgage_Odds_5_slides.pptx` | the 5-slide deck; the speaking script is in each slide's speaker notes |
+| `presentation/Presentation_Script.pdf` | who says what, timing, demo inputs and likely questions with answers |
+| `presentation/Mortgage_Odds_15_slides_backup.pptx` | longer version, if we ever need more slides |
+
+**Who presents:** Shahir slide 1 (+ Q3 lenders, MongoDB), Kavish slides 2–4, Atheer slide 5 (live demo).
+
+**Still to do:**
+- [ ] **Make the repo visible to the professor** (public, or add the professor/TAs as collaborators). The report and
+      slides link to it. *(Shahir, repo owner)*
+- [ ] Shahir and Atheer: check the "Team Contributions" table in the report.
+- [ ] Pick the demo laptop, test the website on it the day before (needs Node.js and `web/.env.local`).
+- [ ] Record a 1–2 minute backup video of the three demo examples.
+- [ ] Practice once with a timer (aim for ~11 minutes).
+- [ ] After the demo, one of us submits the report on Brightspace (and the code link, or a zip if the professor asks).
+
 ---
 
 ## What we've learned so far (early findings)
@@ -255,7 +278,7 @@ What the site needed to do (the plan we built it from):
 | Kavish | Steps 1–5: download, cleaning + sample, MapReduce, analysis + charts, model |
 | Shahir | Q3 lender lists (`analysis/lenders.py`), step 6 MongoDB (`db/`), and the Q4 nationwide fix |
 | Atheer | Step 7 website (`web/`): Next.js form and results page, connected to MongoDB; that part of the demo |
-| Still to split | Report sections, demo order |
+| Everyone | Report and slides (drafted by Kavish; review your parts), presentation and Q&A |
 
 ---
 
