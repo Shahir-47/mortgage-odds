@@ -45,7 +45,7 @@ flowchart LR
 | 4 | Answer our 4 research questions + charts | Spark SQL, HMDA API, Plotly | [`analysis/`](analysis/) | ✅ |
 | 5 | Approval model (logistic regression + random forest) | Spark MLlib | [`model/train_model.py`](model/train_model.py) | ✅ |
 | 6 | Load the model, county rates and lender lists into MongoDB | MongoDB Atlas, pymongo | [`db/`](db/) | ✅ |
-| 7 | Website: approval odds + lender suggestions | Next.js | | ⬜ in progress (Atheer), plan in [PROGRESS.md](PROGRESS.md) step 7 |
+| 7 | Website: approval odds + lender suggestions | Next.js, MongoDB driver | [`web/`](web/) | ✅ |
 | 8 | Report + demo | | | ⬜ |
 
 ## The data
@@ -98,6 +98,7 @@ analysis/lenders.py            step 4: Q3 lender lists per state and DTI range, 
 model/train_model.py           step 5: logistic regression + random forest, metrics, website formula
 db/load_mongo.py               step 6: loads the model, counties and lender lists into MongoDB Atlas
 db/check_mongo.py              step 6: runs the website's lookups against MongoDB and checks the model math
+web/                           step 7: Next.js website (form, approval estimate, lender lists)
 docs/CODE_GUIDE.md             every file explained in plain English
 results/                       saved outputs and result tables for the report
 PROGRESS.md                    detailed status, numbers, open decisions, who's doing what
@@ -146,6 +147,15 @@ python analysis/make_charts.py          # -> results/analysis/charts.html
 #    and MONGODB_URI set to the Atlas connection string (ask Shahir)
 python db/load_mongo.py                 # drops and reloads the 4 collections
 python db/check_mongo.py                # should print 94.7%, 16.9% and 93.9%
+```
+
+To run the website (step 7) you need Node.js 20 or newer. Details are in [`web/README.md`](web/README.md).
+
+```bash
+cd web
+npm install
+# create web/.env.local with one line: MONGODB_URI=<the read-only connection string from Shahir>
+npm run dev                             # open http://localhost:3000
 ```
 
 **Things we learned the hard way on the cluster**

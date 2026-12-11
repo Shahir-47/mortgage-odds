@@ -1,12 +1,12 @@
 # Mortgage Odds — Progress so far
 
-*CS-GY 6513 Big Data · Shahir (ka4121), Atheer (asa8396), Kavish (kr3565) · updated 2026-12-08*
+*CS-GY 6513 Big Data · Shahir (ka4121), Atheer (asa8396), Kavish (kr3565) · updated 2026-12-11*
 
 **Goal:** use HMDA 2024–2025 mortgage data to (1) find what drives approval, (2) train a model that
 predicts approval, and (3) build a website that shows a user their chance of approval and which
 lenders approve people like them.
 
-**Status:** Steps 1–6 of 8 done (data download, cleaning + 1M sample, MapReduce, analysis + charts, ML model, MongoDB). Next is the website (Atheer) and the report + demo.
+**Status:** Steps 1–7 of 8 done (data download, cleaning + 1M sample, MapReduce, analysis + charts, ML model, MongoDB, website). Next is the report + demo.
 
 ```
  1. Download raw data      ✅ done   ingest/download_hmda.sh
@@ -16,7 +16,7 @@ lenders approve people like them.
                                      analysis/lenders.py (Q3 lender lists for the website)
  5. MLlib model            ✅ done   model/train_model.py
  6. Load into MongoDB      ✅ done   db/load_mongo.py, db/check_mongo.py
- 7. Next.js website        ⬜        in progress (Atheer)
+ 7. Next.js website        ✅ done   web/ (PR #6)
  8. Report + demo          ⬜        demo in class the week of Dec 15
 ```
 
@@ -181,9 +181,19 @@ database `mortgage_odds`). It drops and reloads the collections, so it's safe to
   years is $1,896 a month; with $500 taxes and insurance and $1,000 other debts on a $100k income, DTI is 40.8%
   and the chance is 94.7%. The website's API should give the same numbers.
 
-## Step 7: Website (Atheer) ⬜
+## Step 7: Website (Atheer) ✅
 
-What the site needs to do, using the data from step 6:
+Built in `web/` (Next.js) and merged in PR #6. How to run it: `web/README.md`.
+
+- **Checked on 2026-12-11** against the merged `main`: `npm run build` and lint pass, and the API gives the same
+  numbers as `db/check_mongo.py`: Harris County TX at 40% DTI 94.7%, at 65% DTI 16.9%. Chittenden County VT
+  (65% DTI) falls back to the national list (5 lenders), as planned.
+- The model stored in MongoDB matches `results/model/lr_website.json` exactly (intercept and all 71 coefficients).
+- The page shows the credit-score note the proposal promised, and the number of applications next to each lender.
+- **For the report:** state lists only include lenders with 20+ applications (national lists 50+). A stricter
+  50+ rule for state lists would push 80% of state lists to the national fallback instead of 61%, so we kept 20.
+
+What the site needed to do (the plan we built it from):
 
 - **The user enters:** state and county, yearly income, monthly debt payments (car, student loans, cards; not
   rent), loan amount, home price, interest rate, monthly property tax + insurance, loan type (conventional, FHA,
@@ -244,7 +254,7 @@ What the site needs to do, using the data from step 6:
 |---|---|
 | Kavish | Steps 1–5: download, cleaning + sample, MapReduce, analysis + charts, model |
 | Shahir | Q3 lender lists (`analysis/lenders.py`), step 6 MongoDB (`db/`), and the Q4 nationwide fix |
-| Atheer | Step 7 website: Next.js form and results page, connecting it to MongoDB, and that part of the demo |
+| Atheer | Step 7 website (`web/`): Next.js form and results page, connected to MongoDB; that part of the demo |
 | Still to split | Report sections, demo order |
 
 ---
