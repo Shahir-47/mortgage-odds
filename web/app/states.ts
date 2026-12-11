@@ -1,3 +1,5 @@
+// Two-letter state codes (as stored in MongoDB) -> full names for the State dropdown.
+// A code missing here, such as a territory, is shown as the code itself.
 export const stateNames: Record<string, string> = {
   AK: "Alaska",
   AL: "Alabama",

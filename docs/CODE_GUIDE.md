@@ -334,41 +334,41 @@ server). Only the server talks to MongoDB, so the database password never reache
 
 | Lines | What happens |
 |---|---|
-| 6–14 | The number boxes on the form: income, monthly debts, loan, home price, interest rate, taxes + insurance, loan length (default 30 years). |
-| 19–37 | `useState` holds what's on screen: the status line, lender results, chosen state, and the state and county lists. |
-| 39–61 | When the page opens, it asks `/api/counties` for every state in the database. |
-| 63–85 | Whenever the state changes, it asks `/api/counties?state=TX` (for example) for that state's counties. |
-| 101–122 | On submit: the standard mortgage payment formula, then **DTI = (other debts + loan payment + taxes/insurance) ÷ monthly income** and **LTV = loan ÷ home price**. HMDA's DTI includes the new mortgage, which is why the payment is added. |
-| 136–167 | Sends county, income, loan, DTI, LTV, loan type and manufactured yes/no to `/api/estimate` and shows the answer. |
-| 169–251 | The form itself: state and county dropdowns, the number boxes, loan type, manufactured-home checkbox, button. |
-| 252–292 | The results: the credit-score note from the proposal, "State comparison" or "National comparison", the ranked lenders with approval rate and number of applications, and builder-affiliated lenders in their own list. |
+| 10–18 | The number boxes on the form: income, monthly debts, loan, home price, interest rate, taxes + insurance, loan length (default 30 years). |
+| 36–43 | `useState` holds what's on screen: the status line, lender results, chosen state, and the state and county lists. |
+| 45–65 | When the page opens, it asks `/api/counties` for every state in the database. |
+| 67–89 | Whenever the state changes, it asks `/api/counties?state=TX` (for example) for that state's counties. |
+| 106–131 | On submit: the standard mortgage payment formula, then **DTI = (other debts + loan payment + taxes/insurance) ÷ monthly income** and **LTV = loan ÷ home price**. HMDA's DTI includes the new mortgage, which is why the payment is added. |
+| 145–175 | Sends county, income, loan, DTI, LTV, loan type and manufactured yes/no to `/api/estimate` and shows the answer. |
+| 178–262 | The form itself: state and county dropdowns, the number boxes, loan type, manufactured-home checkbox, button. |
+| 264–311 | The results: the credit-score note from the proposal, "State comparison" or "National comparison", the ranked lenders with approval rate and number of applications, and builder-affiliated lenders in their own list. |
 
 **`web/app/api/counties/route.ts`**
 
 | Lines | What happens |
 |---|---|
-| 3–6 | Connects to MongoDB using `MONGODB_URI` from `web/.env.local` (never in git). |
-| 8–13 | Checks the state is two capital letters, so nothing strange gets sent to the database. |
-| 19–26 | No state given: returns every distinct `state_code` in `counties` (for the state dropdown). |
-| 27–37 | State given: returns that state's counties sorted by name, as `{code, name}`. |
+| 7–10 | Connects to MongoDB using `MONGODB_URI` from `web/.env.local` (never in git). |
+| 12–18 | Checks the state is two capital letters, so nothing strange gets sent to the database. |
+| 31–35 | No state given: returns every distinct `state_code` in `counties` (for the state dropdown). |
+| 37–43 | State given: returns that state's counties sorted by name, as `{code, name}`. |
 
 **`web/app/api/estimate/route.ts`**
 
 | Lines | What happens |
 |---|---|
-| 20–35 | Checks the input: a 5-digit county code, positive income and loan, a real DTI and LTV, loan type 1–4. Anything else gets a 400 error. |
-| 41–54 | Loads the model (`_id: "lr"`) and the county from MongoDB at the same time. Unknown county gives a 404. |
-| 56–65 | Calls `estimateApproval` (below) with the county's 2024 approval rate and its state. |
-| 67–103 | Lender list: first the state list for this DTI range and home type (`"TX\|36-43%\|0"`). If it has fewer than 3 lenders, the national list for this DTI range and income band (`"36-43%\|$75-100k\|0"`). Same rule as `db/check_mongo.py`. |
-| 105–110 | Sends back the chance, which list was used, and the lenders. |
+| 50–70 | Checks the input: a 5-digit county code, positive income and loan, a real DTI and LTV, loan type 1–4. Anything else gets a 400 error. |
+| 76–91 | Loads the model (`_id: "lr"`) and the county from MongoDB at the same time. Unknown county gives a 404. |
+| 93–103 | Calls `estimateApproval` (below) with the county's 2024 approval rate and its state. |
+| 105–121 | Lender list: first the state list for this DTI range and home type (`"TX\|36-43%\|0"`). If it has fewer than 3 lenders, the national list for this DTI range and income band (`"36-43%\|$75-100k\|0"`). Same rule as `db/check_mongo.py`. |
+| 123–128 | Sends back the chance, which list was used, and the lenders. |
 
 **`web/app/approval.ts`** (the model formula)
 
 | Lines | What happens |
 |---|---|
-| 17–25 | `getDtiBucket`: turns a DTI like 40.8 into `"36-43%"`, the same ranges as `clean_sample.py`. |
-| 27–33 | `getLtvBucket`: same for LTV (`"<=80%"`, `"80-90%"`, ...). |
-| 35–53 | `estimateApproval`: builds the same inputs as `train_model.py` (log income, log loan, loan-to-income capped at 10, manufactured, county rate, and a 1 for the visitor's DTI range, LTV range, loan type and state), adds up intercept + coefficient × input, and turns the score into a percentage with `100 / (1 + e^-score)`. A missing coefficient counts as 0, which is exactly what the reference levels (TX, 36–43%, ≤80%, conventional) mean. |
+| 21–31 | `getDtiBucket`: turns a DTI like 40.8 into `"36-43%"`, the same ranges as `clean_sample.py`. |
+| 33–40 | `getLtvBucket`: same for LTV (`"<=80%"`, `"80-90%"`, ...). |
+| 42–67 | `estimateApproval`: builds the same inputs as `train_model.py` (log income, log loan, loan-to-income capped at 10, manufactured, county rate, and a 1 for the visitor's DTI range, LTV range, loan type and state), adds up intercept + coefficient × input, and turns the score into a percentage with `100 / (1 + e^-score)`. A missing coefficient counts as 0, which is exactly what the reference levels (TX, 36–43%, ≤80%, conventional) mean. |
 
 The other files in `web/` (`layout.tsx`, `globals.css`, `package.json`, config files, `public/`) are the
 standard Next.js setup and styling.
