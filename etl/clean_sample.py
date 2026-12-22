@@ -1,7 +1,7 @@
 """
 Step 2: clean the raw HMDA 2024 + 2025 data and draw a ~1M-row sample.
 
-Run ON THE CLUSTER:
+Usage (on the cluster):
     spark-submit clean_sample.py
 
 Input  (HDFS, from step 1):
@@ -19,7 +19,7 @@ RAW_TS = "hmda/raw/ts"
 OUT_PARQUET = "hmda/clean/sample_parquet"
 OUT_TSV = "hmda/clean/sample_tsv"
 
-TARGETS = {2024: 700000, 2025: 300000}   # professor's cap: ~1M rows total
+TARGETS = {2024: 700000, 2025: 300000}   # rows per year, ~1M in total
 SEED = 42                                # fixed seed -> same sample every run
 
 spark = SparkSession.builder.appName("hmda-clean-sample").getOrCreate()
@@ -39,11 +39,11 @@ def num(c):
 # Everything is read as text first: the data mixes numbers with 'NA', 'Exempt', '<20%'...
 # escape='"' handles lender names like "Thompson Kane & Company, Inc".
 lar = (spark.read.csv(RAW_LAR, header=True, inferSchema=False, quote='"', escape='"')
-       .drop("year")                                   # folder name; we use activity_year
+       .drop("year")                                   # partition folder name, replaced by activity_year
        .withColumn("year", F.col("activity_year").cast("int")))
 
 # ---------------------------------------------------------------- 2. filters
-# Each filter keeps the applicants our website is for.
+# Keep decided applications to buy a home the applicant will live in (1-4 units, first lien).
 filters = [
     ("approved or denied",          F.col("action_taken").isin("1", "2", "3")),
     ("home purchase",               F.col("loan_purpose") == "1"),
@@ -132,7 +132,8 @@ clean = filtered.select(
     "initially_payable_to_institution",
     num("tract_to_msa_income_percentage").alias("tract_to_msa_income_pct"),
     num("ffiec_msa_md_median_family_income").alias("msa_median_family_income"),
-    # --- analysis only, NEVER model inputs (filled after decision / protected) ---
+    # --- analysis only, never model inputs: denial reasons are recorded after the
+    # decision, and race, ethnicity, sex and age are protected characteristics ---
     "denial_reason_1", "denial_reason_2", "denial_reason_3", "denial_reason_4",
     "derived_race", "derived_ethnicity", "derived_sex", "applicant_age",
 )

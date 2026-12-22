@@ -1,11 +1,11 @@
 """
 Step 5: predict mortgage approval with Spark MLlib.
 
-Run ON THE CLUSTER:
+Usage (on the cluster):
     spark-submit --deploy-mode client train_model.py
 
-Train on 2024, test on 2025 (the real "predict next year" situation).
-Two models: logistic regression (simple, its formula goes to the website) and random forest (non-linear check).
+Trained on 2024 and tested on 2025, so the test measures how well the model predicts the next year.
+Two models: logistic regression (its formula is used by the website) and random forest (a non-linear comparison).
 
 Inputs  (HDFS): hmda/clean/sample_parquet
 Outputs (HDFS): hmda/model/lr, hmda/model/rf                saved Spark models
@@ -13,9 +13,9 @@ Outputs (HDFS): hmda/model/lr, hmda/model/rf                saved Spark models
                 hmda/model/county_rate/                     county lookup table the website needs
                 hmda/model/metrics/<table>/                 result tables (one CSV each)
 
-Model inputs are only things a website user can type in: income, loan amount, debt-to-income range,
+Model inputs are limited to what a website visitor can provide: income, loan amount, debt-to-income range,
 loan-to-value range (from home price and down payment), loan type, manufactured home yes/no, state, county.
-NOT used: lender, denial reasons, interest rate / costs, race, ethnicity, sex, age.
+Not used: lender, denial reasons, interest rate and costs, race, ethnicity, sex, age.
 """
 import json
 import math
@@ -125,7 +125,7 @@ rf.write().overwrite().save(OUT + "/rf")
 
 
 def scored(model, df):
-    """Adds p_approve and p_deny (1 - p_approve). 'denied' is the class we care about."""
+    """Adds p_approve and p_deny (1 - p_approve). 'denied' is the positive class in the metrics."""
     return (model.transform(df)
                  .withColumn("p_approve", vector_to_array("probability")[1])
                  .withColumn("p_deny", 1 - F.col("p_approve"))

@@ -124,7 +124,7 @@ export default function Home() {
                 ? loan / months
                 : (loan * monthlyRate) / (1 - (1 + monthlyRate) ** -months);
 
-            // HMDA's DTI includes the new mortgage, so we add the housing payment
+            // HMDA's DTI includes the new mortgage, so the housing payment is added
             // to the visitor's other debts before dividing by monthly income.
             const housingPayment = loanPayment + taxesInsurance;
             const dti = ((debts + housingPayment) / (income / 12)) * 100;
@@ -265,7 +265,7 @@ export default function Home() {
         {lenderResults && (
           <section className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
             <h2 className="text-xl font-semibold">Historical lender approval rates</h2>
-            {/* The note we promised in the proposal */}
+            {/* Limitation: credit scores are not in public HMDA data */}
             <p className="mt-2 text-sm text-slate-600">
               The model estimate is based on historical applications and does not include credit
               scores.
