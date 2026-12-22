@@ -4,16 +4,15 @@ HMDA Data Browser API (https://ffiec.cfpb.gov/documentation/api/data-browser/).
 
 The API allows at most two filters, so the definition here is:
     home purchase (loan_purposes=1) AND decided (actions_taken=1,2,3)
-It does NOT apply our other step-2 filters (owner-occupied, first lien, ...), so these
-rates are for ALL home-purchase decisions. analysis.py checks the 2024/2025 numbers
-against our raw HDFS data using exactly this definition.
+The other step 2 filters (owner-occupied, first lien, ...) are not applied, so these rates
+cover all home-purchase decisions. analysis.py checks the 2024 and 2025 numbers against
+the raw HDFS data using the same definition.
 
 The national numbers come from the API's nationwide endpoint (rows with state_code US).
-Adding up the states leaves out applications with no state listed (about 1% of them,
-and about two thirds of those were denied), which made the national rate 0.3 to 0.6
-points too low.
+Adding up the states would leave out applications with no state listed (about 1%, of which
+about two thirds were denied) and understate the national rate by 0.3 to 0.6 points.
 
-Run anywhere with internet (laptop or cluster):
+Usage (any machine with internet access):
     python fetch_state_trends.py            -> results/analysis/q4_state_trend_api.csv
 """
 import csv
@@ -40,7 +39,7 @@ def fetch(state, year, tries=4):
         url = "%s?years=%d&actions_taken=1,2,3&loan_purposes=1" % (NATIONWIDE_API, year)
     else:
         url = "%s?states=%s&years=%d&actions_taken=1,2,3&loan_purposes=1" % (API, state, year)
-    req = urllib.request.Request(url)               # default headers (custom ones got 403)
+    req = urllib.request.Request(url)               # default headers; the API rejects custom ones (403)
     for attempt in range(tries):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
@@ -64,7 +63,7 @@ for year in YEARS:
         rows.append({"year": year, "state_code": st, "decided": decided,
                      "approved": originated + approved_na, "denied": denied,
                      "denial_rate": round(denied / decided, 4) if decided else None})
-        time.sleep(0.15)                             # be polite to the public API
+        time.sleep(0.15)                             # limit the request rate on the public API
     us = rows[-1]                                    # the nationwide row for this year
     print("%d: %s decided home-purchase applications, national denial rate %.2f%%"
           % (year, format(us["decided"], ","), 100.0 * us["denied"] / us["decided"]), flush=True)

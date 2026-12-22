@@ -1,17 +1,16 @@
-# step 6, loads the website's data into MongoDB Atlas
-# run from the repo folder on your laptop
-#   pip install pymongo
-#   export MONGODB_URI="mongodb+srv://..."     (Mac / Linux)
-#   $env:MONGODB_URI="mongodb+srv://..."       (Windows PowerShell)
+# Step 6: load the website's data into MongoDB Atlas.
+#
+# Usage (from the repository root; requires pymongo and the MONGODB_URI
+# environment variable with the Atlas connection string):
 #   python3 db/load_mongo.py
 #
-# collections in the mortgage_odds database
+# Collections in the mortgage_odds database:
 #   model             the logistic regression formula from lr_website.json, 1 document
 #   counties          1 document per county with its name, state and county_rate
 #   lenders_state     1 document per state x DTI range x manufactured, lenders inside
 #   lenders_national  1 document per DTI range x income band x manufactured, lenders inside
 #
-# every run drops and reloads these collections, so it's fine to run it again
+# Each run drops and reloads these collections, so the script can be re-run safely.
 
 import csv
 import json
@@ -85,8 +84,8 @@ for line in lines[1:]:
         county["apps_2024"] = int(rates[code]["apps"])
         matched.add(code)
     else:
-        # no 2024 applications in the sample, so the model uses the overall
-        # rate, same as train_model.py does
+        # No 2024 applications in the sample: use the overall rate, as in
+        # model/train_model.py.
         county["county_rate"] = model["overall_rate"]
         county["apps_2024"] = 0
     counties.append(county)
@@ -134,7 +133,7 @@ def load_lists(file_name, segment_cols):
                 segment["builder_lenders"] = []
                 segments[key] = segment
 
-            # a segment where no lender reached the minimum has one empty row
+            # A segment where no lender reached the minimum has one empty row.
             if row["lei"] == "":
                 continue
 
@@ -146,10 +145,9 @@ def load_lists(file_name, segment_cols):
             lender["approved"] = int(row["approved"])
             lender["approval_pct"] = float(row["approval_pct"])
 
-            # only keep lenders that approve at least as often as the segment
-            # overall. otherwise a list can be all bad options, like TRIAD at
-            # 3.98% in a segment where 11.66% get approved. these lenders always
-            # rank last in their list, so dropping them leaves no gaps in rank
+            # Keep only lenders that approve at least as often as the segment
+            # overall, so a list never suggests a below-average lender. These
+            # lenders always rank last, so dropping them leaves no gaps in rank.
             if lender["approval_pct"] < segments[key]["approval_pct"]:
                 continue
 

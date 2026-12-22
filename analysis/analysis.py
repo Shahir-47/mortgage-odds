@@ -1,7 +1,7 @@
 """
 Step 4: answer the four research questions with Spark SQL.
 
-Run ON THE CLUSTER:
+Usage (on the cluster):
     spark-submit --deploy-mode client analysis.py
 
 Inputs (HDFS):
@@ -150,8 +150,8 @@ ORDER BY apps DESC
 
 # ================================================================== Q4
 # How have approval rates changed since 2022? (2021-2025 state trend comes from the API,
-# fetch_state_trends.py.) Here: cross-check the API definition on our raw data, and the
-# 2024 -> 2025 change per county using the FULL raw data (not the sample).
+# fetch_state_trends.py.) This section cross-checks the API definition on the raw data and computes
+# the 2024 -> 2025 change per county from the full raw data, not the sample.
 (spark.read.csv(RAW_LAR, header=True, inferSchema=False, quote='"', escape='"')
       .createOrReplaceTempView("raw"))
 spark.sql("""

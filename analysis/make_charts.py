@@ -2,10 +2,9 @@
 Step 4 charts: turn the small CSV tables from analysis.py (+ the API trend file) into one
 interactive Plotly page. Uses only the Python standard library; Plotly runs in the browser.
 
-Run on your LAPTOP after copying the cluster tables into results/analysis/:
+Usage (local machine, with the analysis tables in results/analysis/):
     python analysis/make_charts.py      -> results/analysis/charts.html
-Open charts.html in a browser; every chart has a camera icon ("Download plot as png")
-for the report. Charts whose CSV is missing are skipped.
+Charts whose CSV is missing are skipped.
 """
 import csv
 import json
@@ -172,8 +171,8 @@ seg = load("q3_lenders_by_segment")
 rows = load("q4_state_trend_api")
 if rows:
     years = sorted({int(r["year"]) for r in rows})
-    # national line = the nationwide rows (state_code US). Adding up the states would leave out
-    # applications with no state listed. An older CSV without US rows falls back to the sum.
+    # National line: the nationwide rows (state_code US), which include applications with no state
+    # listed. If the CSV has no US rows, the states are added up instead.
     us = {int(r["year"]): r for r in rows if r["state_code"] == "US"}
     nat = []
     for y in years:

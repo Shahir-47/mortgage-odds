@@ -1,18 +1,20 @@
-# Q3 again, lenders that approve the most applicants like you
-# run on the cluster with
-#   spark-submit --deploy-mode client lenders.py
+# Step 4 (Q3): build the lender lists shown on the website, ranking the lenders
+# that most often approve similar applicants.
 #
-# fixes from the first Q3 table
-#   - grouped by lei, so a lender that changed its name between 2024 and
-#     2025 (Lennar) is one row instead of two
-#   - manufactured homes get their own lists, so manufactured-home lenders
-#     only show up for people buying a manufactured home
-#   - builder-owned lenders are flagged and ranked in their own list
-#   - lists per state and DTI range, so people see lenders in their state,
-#     with the national lists (DTI x income) as the fallback
+# Usage (on the cluster):
+#   spark-submit --deploy-mode client lenders.py [sample_folder output_folder]
 #
-# writes hmda/lenders/lenders_state and hmda/lenders/lenders_national
-# (one csv each) to your own HDFS home
+# Design:
+#   - Lenders are grouped by LEI (their unique ID), so a lender that changed
+#     its name between 2024 and 2025 appears once.
+#   - Manufactured homes have separate lists, because few lenders finance them.
+#   - Lenders owned by home builders are flagged and ranked separately.
+#   - State lists (state x DTI range) are the default. National lists
+#     (DTI range x income band) are the fallback when a state has too few lenders.
+#
+# Output (HDFS, one CSV each):
+#   hmda/lenders/lenders_state
+#   hmda/lenders/lenders_national
 
 import sys
 
@@ -21,17 +23,17 @@ from pyspark.sql import SparkSession
 SAMPLE = "/user/kr3565_nyu_edu/hmda/clean/sample_parquet"
 OUT = "hmda/lenders"
 
-# for testing on a laptop, pass the sample folder and the output folder
+# Optional arguments: a different sample folder and output folder.
 if len(sys.argv) == 3:
     SAMPLE = sys.argv[1]
     OUT = sys.argv[2]
 
 STATE_MIN_APPS = 20      # applications a lender needs in a state list
 NATIONAL_MIN_APPS = 50   # applications a lender needs in a national list
-SMOOTHING = 20           # used for the ranking score, explained below
+SMOOTHING = 20           # weight of the segment rate in the ranking score (see below)
 TOP = 10                 # lenders kept per list
 
-# progress bars off so the printed checks are easy to read
+# Progress bars are turned off to keep the printed checks readable.
 session_builder = SparkSession.builder.appName("hmda-lenders")
 session_builder = session_builder.config("spark.ui.showConsoleProgress", "false")
 spark = session_builder.getOrCreate()
@@ -64,7 +66,7 @@ builder_rows = [
 builders = spark.createDataFrame(builder_rows, ["lei", "builder"])
 builders.createOrReplaceTempView("builders")
 
-# one name per lender, the one it used in its latest year
+# One name per lender: the one used in its latest year.
 names = spark.sql("""
 SELECT lei, max_by(lender_name, year) AS lender_name
 FROM sample
@@ -73,7 +75,7 @@ GROUP BY lei
 """)
 names.createOrReplaceTempView("names")
 
-# applications we can place in a list (DTI has to be known)
+# Applications that belong to a segment (DTI must be known).
 apps = spark.sql("""
 SELECT state_code, dti_bucket, lei, approved,
        CASE WHEN construction_method = '2' THEN 1 ELSE 0 END AS manufactured,
@@ -90,13 +92,13 @@ WHERE dti_bucket NOT IN ('Missing', 'Exempt')
 apps.cache()
 apps.createOrReplaceTempView("apps")
 
-# the ranking score is a smoothed approval rate
+# Lenders are ranked by a smoothed approval rate:
 #   score = (approved + SMOOTHING * segment rate) / (apps + SMOOTHING)
-# so a lender with 20 out of 20 approved doesn't automatically beat one with
-# 480 out of 500. small lenders get pulled toward the segment's rate.
+# Small lenders are pulled toward the segment's rate, so 20 approvals out of 20
+# do not automatically outrank 480 out of 500.
 #
-# every segment gets a row even if no lender passed the minimum, so the
-# website can still show that segment's approval rate
+# Every segment gets a row, even when no lender reaches the minimum, so its
+# overall approval rate is still available.
 LISTS_SQL = """
 WITH segments AS (
   SELECT {seg}, COUNT(*) AS segment_apps, AVG(approved) AS segment_rate
@@ -150,8 +152,8 @@ national_lists.createOrReplaceTempView("national_lists")
 
 
 def save_csv(table, name):
-    # one csv file with a header. escape='"' doubles quotes inside names,
-    # which is what Python's csv module expects when the loader reads it
+    # One CSV file with a header. escape='"' doubles the quotes inside names,
+    # the format Python's csv module expects in db/load_mongo.py.
     one_file = table.coalesce(1)
     writer = one_file.write.mode("overwrite")
     writer = writer.option("header", True)
@@ -179,7 +181,7 @@ SELECT 'national', COUNT(*), COUNT(DISTINCT dti_bucket, income_band, manufacture
 FROM national_lists
 """)
 
-# no lender should show up twice in the same list
+# Check: no lender appears twice in the same list.
 show("LENDERS LISTED TWICE IN ONE SEGMENT (should be 0)", """
 SELECT
   (SELECT COUNT(*) FROM (
@@ -194,7 +196,7 @@ SELECT
      HAVING COUNT(*) > 1)) AS national_repeats
 """)
 
-# how often the website can use the state list (3+ regular lenders)
+# Coverage: how often a state list has enough lenders (3+) to be used by the website.
 show("SITE-BUILT STATE LISTS WITH 3+ REGULAR LENDERS (out of 7 DTI ranges)", """
 SELECT state_code,
        SUM(CASE WHEN regular >= 3 THEN 1 ELSE 0 END) AS ranges_with_3_plus,
@@ -216,14 +218,14 @@ WHERE state_code = 'NJ' AND dti_bucket = '36-43%' AND manufactured = 0
 ORDER BY builder IS NOT NULL, lender_rank
 """)
 
-show("OLD TRIAD CASE: DTI UNDER 20%, INCOME UNDER $50K (national)", """
+show("MANUFACTURED VS SITE-BUILT: DTI UNDER 20%, INCOME UNDER $50K (national)", """
 SELECT manufactured, lender_rank, lender_name, builder, apps, approval_pct, segment_approval_pct
 FROM national_lists
 WHERE dti_bucket = '<20%' AND income_band = '<$50k'
 ORDER BY manufactured, builder IS NOT NULL, lender_rank
 """)
 
-show("LENNAR: ONE ROW PER LIST NOW (national)", """
+show("RENAMED LENDER CHECK: LENNAR, ONE ROW PER LIST (national)", """
 SELECT dti_bucket, income_band, manufactured, lender_rank, lender_name, apps, approval_pct
 FROM national_lists
 WHERE lei = '549300H3IZO24NSOO931'

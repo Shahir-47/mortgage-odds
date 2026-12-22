@@ -6,8 +6,7 @@ This is the website for our project. You enter your county, income, monthly debt
 - your estimated chance of approval from our logistic regression model (step 5), and
 - the lenders that most often approved people like you, in your state or nationally.
 
-It's built with Next.js and reads everything from our MongoDB Atlas database (step 6). How each file works is
-explained in [`docs/CODE_GUIDE.md`](../docs/CODE_GUIDE.md) (Step 7).
+It's built with Next.js and reads everything from our MongoDB Atlas database (step 6).
 
 ## Running it on your laptop
 
@@ -20,10 +19,10 @@ You need Node.js 20 or newer.
    npm install
    ```
 
-2. Create a file called `web/.env.local` with one line, using the read-only connection string from Shahir:
+2. Create a file called `web/.env.local` with one line, using a read-only MongoDB Atlas connection string:
 
    ```
-   MONGODB_URI=mongodb+srv://<user>:<password>@cluster0.t2ozmej.mongodb.net/
+   MONGODB_URI=mongodb+srv://<user>:<password>@<cluster-host>/
    ```
 
    `.env.local` is ignored by git. Never commit the connection string or paste it into code.

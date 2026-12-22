@@ -1,9 +1,10 @@
-# step 6 check, runs the same lookups the website will do and checks the model math
-# run after load_mongo.py, with MONGODB_URI set the same way
+# Step 6 check: run the website's lookups against MongoDB and verify the model math.
+#
+# Usage (after load_mongo.py, with MONGODB_URI set):
 #   python3 db/check_mongo.py
 #
-# these functions are the website's logic in Python. the Next.js API routes
-# should do the same thing and give the same three test results
+# This is a Python version of the website's logic (web/app/approval.ts and
+# web/app/api/estimate/route.ts). Both give the same results for the test cases below.
 
 import math
 import os
@@ -21,7 +22,7 @@ model = db.model.find_one({"_id": "lr"})
 coefficients = model["coefficients"]
 
 
-# same ranges as clean_sample.py, so the website and the model agree
+# Same DTI and LTV ranges as etl/clean_sample.py, so the inputs match the training data.
 def dti_bucket(dti):
     if dti < 20:
         return "<20%"
@@ -50,7 +51,7 @@ def ltv_bucket(ltv):
     return ">100%"
 
 
-# same bands as lenders.py
+# Same income bands as analysis/lenders.py.
 def income_band(income):
     income_k = income / 1000
     if income_k < 50:
@@ -66,7 +67,7 @@ def income_band(income):
     return "$250k+"
 
 
-# monthly principal + interest on a fixed-rate loan
+# Monthly principal + interest on a fixed-rate loan.
 def monthly_payment(loan, yearly_rate, years):
     monthly_rate = yearly_rate / 100 / 12
     months = years * 12
@@ -74,14 +75,14 @@ def monthly_payment(loan, yearly_rate, years):
     return loan * monthly_rate * growth / (growth - 1)
 
 
-# HMDA's debt-to-income includes the new mortgage, so the website has to add
-# the estimated housing payment to the user's other monthly debts
+# HMDA's debt-to-income includes the new mortgage, so the estimated housing
+# payment is added to the applicant's other monthly debts.
 def debt_to_income(income, other_debts, housing_payment):
     monthly_income = income / 12
     return 100 * (other_debts + housing_payment) / monthly_income
 
 
-# loan_type uses HMDA codes, "1" conventional, "2" FHA, "3" VA, "4" USDA
+# Logistic regression score. loan_type is the HMDA code: "1" conventional, "2" FHA, "3" VA, "4" USDA.
 def chance_of_approval(county_code, income, loan, home_price, dti, loan_type, manufactured):
     county = db.counties.find_one({"_id": county_code})
     ltv = 100 * loan / home_price
@@ -97,8 +98,8 @@ def chance_of_approval(county_code, income, loan, home_price, dti, loan_type, ma
     features["loan_type=" + loan_type] = 1
     features["state_code=" + county["state_code"]] = 1
 
-    # the reference levels (36-43%, <=80%, conventional, TX) aren't in
-    # coefficients, so they add nothing
+    # The reference levels (36-43% DTI, <=80% LTV, conventional, TX) have no
+    # coefficient, so they add nothing to the score.
     score = model["intercept"]
     for name in features:
         if name in coefficients:
@@ -106,7 +107,7 @@ def chance_of_approval(county_code, income, loan, home_price, dti, loan_type, ma
     return 100 / (1 + math.exp(-score))
 
 
-# state list first; if it has fewer than 3 regular lenders, use the national list
+# State list first; the national list if it has fewer than 3 regular lenders.
 def lender_list(state_code, dti, income, manufactured):
     key = state_code + "|" + dti_bucket(dti) + "|" + str(manufactured)
     segment = db.lenders_state.find_one({"_id": key})
@@ -134,7 +135,7 @@ def print_list(title, source, segment):
               % (lender["builder"], lender["name"], lender["approval_pct"], lender["apps"]))
 
 
-print("\nmodel test cases (the numbers in PROGRESS.md)")
+print("\nmodel test cases")
 result = chance_of_approval("48201", 100000, 300000, 375000, 40, "1", 0)
 print("  Harris County TX, DTI 40%%: %.1f%% (expected 94.7%%)" % result)
 result = chance_of_approval("48201", 100000, 300000, 375000, 65, "1", 0)
@@ -142,9 +143,9 @@ print("  Harris County TX, DTI 65%%: %.1f%% (expected 16.9%%)" % result)
 result = chance_of_approval("34021", 85000, 280000, 290000, 46, "2", 0)
 print("  Mercer County NJ, FHA, DTI 46%%: %.1f%% (expected 93.9%%)" % result)
 
-print("\nfull example the way the website will do it")
+print("\nfull example, computed the same way as the website")
 # $100k income, $1,000 a month in other debts, $300k loan on a $375k home.
-# The rate and the taxes + insurance amount are example inputs the user types in.
+# The interest rate (6.5%) and taxes + insurance ($500) are example inputs.
 payment = monthly_payment(300000, 6.5, 30)
 dti = debt_to_income(100000, 1000, payment + 500)
 result = chance_of_approval("48201", 100000, 300000, 375000, dti, "1", 0)

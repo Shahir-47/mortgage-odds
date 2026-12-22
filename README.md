@@ -12,8 +12,6 @@ application lenders receive (the HMDA data), so we took about **25.8 million app
 3. build a website where you type in your finances and see your **approval odds** and the
    **lenders that most often say yes to people like you**.
 
-> Where we are right now, our numbers and open decisions: **[PROGRESS.md](PROGRESS.md)**.
-> Want to understand the code? **[docs/CODE_GUIDE.md](docs/CODE_GUIDE.md)** walks through every file in plain English.
 > Our charts: download **[results/analysis/charts.html](results/analysis/charts.html)** and open it in a browser.
 
 ---
@@ -68,9 +66,9 @@ flowchart LR
 The raw and cleaned data live **only in HDFS** (`/user/kr3565_nyu_edu/hmda/`), never in git. We keep the small
 result tables in [`results/`](results/).
 
-## What we found so far
+## What we found
 
-| Question | What we found (step 4) |
+| Question | Answer |
 |---|---|
 | **Q1.** How likely is approval given income, debts, loan amount and location? | If you earn under $50k, about 59% of applications get approved; at $150k+, about 94%. Loans under $150k: 63%. The hardest states were Mississippi (72%), Louisiana (74%) and Kentucky (78%). |
 | **Q2.** Which factors matter most? | **Debt-to-income (DTI)**, by far. About 91% get approved at 20–49% DTI, 77% at 50–60%, and only **12% above 60%**. When lenders deny, they most often cite DTI (39%) and credit history (36%). Credit scores aren't in the public data, which limits any model. |
@@ -81,8 +79,21 @@ result tables in [`results/`](results/).
 
 We trained on 2024 and tested on 2025 applications the model had never seen. The random forest scored an AUC
 of **0.80** and logistic regression **0.77** (0.5 would be a coin flip). Logistic regression gives more honest
-probabilities, so that's the one we're using for the website
-([`results/model/lr_website.json`](results/model/lr_website.json)). More details are in [PROGRESS.md](PROGRESS.md).
+probabilities, so that's the one the website uses
+([`results/model/lr_website.json`](results/model/lr_website.json)).
+
+| 2025 test set (257,888 applications) | AUC | Precision (denials) | Recall (denials) | Accuracy |
+|---|---:|---:|---:|---:|
+| Random forest | **0.795** | 0.61 | 0.45 | 92.4% |
+| Logistic regression | 0.771 | 0.58 | 0.39 | 91.9% |
+| Rule: deny if DTI > 60% | – | 0.81 | 0.25 | 92.6% |
+| Approve everyone | 0.5 | – | 0 | 90.9% |
+
+- **Training data:** 603,638 applications from 2024, after dropping rows with missing DTI, LTV or income.
+- **Why not just accuracy:** about 91% of these applications are approved, so approving everyone already looks
+  accurate. We judge the models by AUC and by how well they catch denials.
+- **Fairness check:** race is never an input, but the model predicts 87% approval for Black applicants when 82%
+  were approved. The likely reason is credit history, which public HMDA data doesn't include.
 
 ## What's in this repo
 
@@ -98,15 +109,13 @@ model/train_model.py           step 5: logistic regression + random forest, metr
 db/load_mongo.py               step 6: loads the model, counties and lender lists into MongoDB Atlas
 db/check_mongo.py              step 6: runs the website's lookups against MongoDB and checks the model math
 web/                           step 7: Next.js website (form, approval estimate, lender lists)
-docs/CODE_GUIDE.md             every file explained in plain English
-results/                       saved outputs and result tables for the report
-PROGRESS.md                    detailed status, numbers, open decisions, who's doing what
+results/                       saved outputs and result tables
 ```
 
 ## Running it yourself
 
 Most of this runs on the **NYU Dataproc** cluster (`nyu-dataproc-m`); only the chart, API and MongoDB scripts
-run on your laptop. Put the scripts in your home folder on the cluster first. Paths like `hmda/...` are relative to
+run on a laptop. Put the scripts in your home folder on the cluster first. Paths like `hmda/...` are relative to
 your HDFS home.
 
 ```bash
@@ -143,7 +152,7 @@ python analysis/make_charts.py          # -> results/analysis/charts.html
 
 # 6. MongoDB. Needs the Census county file in data/ (not in git):
 #    https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_counties_national.zip
-#    and MONGODB_URI set to the Atlas connection string (ask Shahir)
+#    and MONGODB_URI set to a MongoDB Atlas connection string
 python db/load_mongo.py                 # drops and reloads the 4 collections
 python db/check_mongo.py                # should print 94.7%, 16.9% and 93.9%
 ```
@@ -153,11 +162,11 @@ To run the website (step 7) you need Node.js 20 or newer. Details are in [`web/R
 ```bash
 cd web
 npm install
-# create web/.env.local with one line: MONGODB_URI=<the read-only connection string from Shahir>
+# create web/.env.local with one line: MONGODB_URI=<a MongoDB Atlas connection string>
 npm run dev                             # open http://localhost:3000
 ```
 
-**Things we learned the hard way on the cluster**
+**Tips for running on the cluster**
 - Run long jobs with `nohup ... &` so they keep going if your browser tab closes.
 - Add `--deploy-mode client` to `spark-submit`, otherwise your `print()` output doesn't show up in the log
   (you'd have to dig it out with `yarn logs -applicationId <id> -log_files stdout`).

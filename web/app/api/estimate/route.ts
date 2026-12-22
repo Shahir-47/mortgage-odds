@@ -1,7 +1,7 @@
 // POST /api/estimate
 // Body: { county, income, loan, dti, ltv, loanType, manufactured } (the page computes dti and ltv).
 // Returns the estimated chance of approval and the lenders that approved people like this visitor.
-// Same logic as db/check_mongo.py, which we use to check the numbers.
+// db/check_mongo.py runs the same logic in Python to verify the results.
 
 import { MongoClient } from "mongodb";
 import { estimateApproval, getDtiBucket } from "../../approval";
@@ -22,7 +22,7 @@ type County = {
 type Lender = {
   name: string;
   approval_pct: number;
-  apps: number; // applications in our sample
+  apps: number; // applications in the 1M-row sample
   builder?: string; // set for lenders owned by a home builder
 };
 
